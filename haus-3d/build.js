@@ -65,6 +65,26 @@
     g.fillStyle = '#c9cdcd'; g.fillRect(0, 0, s, s);
     for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { g.fillStyle = `hsl(60,8%,${94 + rnd() * 2}%)`; g.fillRect(i * s / 2 + 1, j * s / 2 + 1, s / 2 - 2, s / 2 - 2); }
   }, 1);
+  const sq = (hue, sat, l0, dl, grout) => (g, s) => {   // 2 x 2 Fliesen je Textur
+    g.fillStyle = grout; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { g.fillStyle = `hsl(${hue},${sat}%,${l0 + rnd() * dl}%)`; g.fillRect(i * s / 2 + 1, j * s / 2 + 1, s / 2 - 2, s / 2 - 2); }
+  };
+  const tileBlue = tex(256, sq(214, 24, 56, 6, '#b9c2cc'), 1 / 0.6);    // 30er Bodenfliesen blaugrau (Bad DG)
+  const tileBeige = tex(256, sq(38, 32, 76, 5, '#cbbfa8'), 1 / 0.66);   // 33er Bodenfliesen beige (Flur DG)
+  const wtile30 = tex(256, sq(60, 6, 94, 2, '#cfd2d2'), 1);             // Wandfliesen weiß 30 x 30 (UV in Weltkoordinaten, 0,6 m)
+  const fish = tex(256, (g, s) => {                                     // Bordüre mit Fischen (UV: 0,6 m x 0,08 m, daher Pixel 2,3 mm breit, 0,3 mm hoch)
+    g.fillStyle = '#2f7896'; g.fillRect(0, 0, s, s);
+    g.fillStyle = '#a9cfd9'; g.fillRect(0, 0, s, 22); g.fillRect(0, s - 22, s, 22);
+    const col = ['#f2c14e', '#e9e4d6', '#e88a4a', '#9fd3c7', '#f2c14e'];
+    for (let k = 0; k < 5; k++) { const x = 30 + k * 50, y = s * (0.47 + 0.08 * (k % 2 ? 1 : -1)); g.fillStyle = col[k];
+      g.beginPath(); g.ellipse(x, y, 14, 58, 0, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.moveTo(x - 12, y); g.lineTo(x - 24, y - 52); g.lineTo(x - 24, y + 52); g.fill(); }
+  }, 1);
+  const stripe = tex(256, (g, s) => {                                   // Streifentapete weiß/hellgrau (UV: 0,5 m quer)
+    g.fillStyle = '#f1f0ec'; g.fillRect(0, 0, s, s);
+    g.fillStyle = '#d9d8d4'; g.fillRect(s * 0.5, 0, s * 0.42, s);
+    g.fillStyle = '#e6e5e1'; g.fillRect(s * 0.18, 0, s * 0.05, s); g.fillRect(s * 0.94, 0, s * 0.03, s);
+  }, 1);
 
   const lam = (o) => new T.MeshLambertMaterial(o);
   const M = {
@@ -74,10 +94,12 @@
     roof: lam({ map: roofTex }), timber: lam({ color: 0x6e4a33 }), frame: lam({ color: 0xfbfbfa }),
     glass: lam({ color: 0x9fcbe0, transparent: true, opacity: 0.22, depthWrite: false, side: T.DoubleSide }),
     frost: lam({ color: 0xeef3f4, transparent: true, opacity: 0.85, side: T.DoubleSide }),
-    stair: lam({ color: 0xb8875a }), kgStair: lam({ color: 0xbab6ae }), rail: lam({ color: 0x4d535a }),
+    rail: lam({ color: 0x4d535a }),
     grass: lam({ map: grass }), paving: lam({ map: paving }), metal: lam({ color: 0x8d949b }),
     trunk: lam({ color: 0x6b4f3a }), leaves: lam({ color: 0x4f7a3f }), leaves2: lam({ color: 0x6a8f45 }),
     hatch: lam({ color: 0xd8d4cc }), tileGrey: lam({ map: tileGrey }), wtile: lam({ map: wtile }),
+    tileBlue: lam({ map: tileBlue }), tileBeige: lam({ map: tileBeige }), wtile30: lam({ map: wtile30 }), fish: lam({ map: fish }), stripe: lam({ map: stripe }),
+    tread: lam({ color: 0xd6a26a }), pad: lam({ color: 0x4e3f35 }), railW: lam({ color: 0xeeede8 }), hand: lam({ color: 0xc98f55 }), beech: lam({ color: 0xcb935c }),
   };
   const colKey = (hex) => { const k = 'c' + hex.toString(16); if (!M[k]) M[k] = lam({ color: hex }); return k; };
 
@@ -102,6 +124,15 @@
     const d = b.clone().sub(a), len = d.length();
     const g = new T.BoxGeometry(len, h, w);
     const m = new T.Matrix4().makeRotationFromQuaternion(new T.Quaternion().setFromUnitVectors(X1, d.normalize()));
+    m.setPosition(a.add(b).multiplyScalar(0.5)); g.applyMatrix4(m); return g;
+  }
+  // Rohr zwischen zwei Punkten (Grundriss x,y + Höhe z)
+  const Y1 = new T.Vector3(0, 1, 0);
+  function tube(p, q, r, seg = 10) {
+    const a = new T.Vector3(p[0], p[2], p[1]), b = new T.Vector3(q[0], q[2], q[1]);
+    const d = b.clone().sub(a), len = d.length();
+    const g = new T.CylinderGeometry(r, r, len, seg);
+    const m = new T.Matrix4().makeRotationFromQuaternion(new T.Quaternion().setFromUnitVectors(Y1, d.normalize()));
     m.setPosition(a.add(b).multiplyScalar(0.5)); g.applyMatrix4(m); return g;
   }
   function cyl(x, y, z0, z1, r, seg = 12) { const g = new T.CylinderGeometry(r, r, z1 - z0, seg); g.translate(x, (z0 + z1) / 2, y); return g; }
@@ -145,8 +176,8 @@
       if (o[4] === 'w' || o[4] === 'f') mapWin[w.lvl]?.push([at(s0, 0), at(s1, 0)]);
       // Rahmen, Sprossen, Glas (Durchbruch 'o': nichts)
       if (o[4] === 'o') { /* offener Durchgang */ } else if (door) {
-        const d = t / 2 + 0.015;
-        wb(s0, s0 + 0.05, zb, zt, -d, d, 'frame'); wb(s1 - 0.05, s1, zb, zt, -d, d, 'frame'); wb(s0, s1, zt - 0.05, zt, -d, d, 'frame');
+        const d = t / 2 + 0.015, fm = w.lvl === 'DG' && o[4] === 'd' ? 'beech' : 'frame'; // DG laut Fotos: Buchenzargen
+        wb(s0, s0 + 0.05, zb, zt, -d, d, fm); wb(s1 - 0.05, s1, zb, zt, -d, d, fm); wb(s0, s1, zt - 0.05, zt, -d, d, fm);
         if (o[4] === 'x') walk(w.lvl, wb(s0, s1, zb - 0.02, zb + 0.012, -d - 0.01, d + 0.01, 'stone')); // Schwelle
       } else {
         const d = 0.045, f = 0.06;
@@ -215,24 +246,54 @@
   }
   add('Dach', 'metal', cyl(7.95, 9.2, 4.2, 5.3, 0.08)); // Abgasrohr Therme
 
-  // ---------- Treppen ----------
+  // ---------- Treppen (laut Foto: offene Buchenstufen, dunkle Trittauflagen, weiße Wangen und Stäbe, Buchenhandlauf) ----------
   for (const st of H.stairs) {
+    const L = st.lvl;
     for (const s of st.steps) {
-      const g = st.solid ? slab(s.p, H.FL[st.lvl] - 0.01, s.z) : slab(s.p, s.z - 0.045, s.z);
-      add(st.lvl, st.solid ? 'kgStair' : 'stair', g); walk(st.lvl, g);
+      const g = slab(s.p, s.z - 0.045, s.z); add(L, 'tread', g); walk(L, g);
+      if (st.pads) { // Trittauflage: Stufenfläche zur Mitte hin auf 80 % verkleinert
+        const cx = s.p.reduce((a, q) => a + q[0], 0) / s.p.length, cy = s.p.reduce((a, q) => a + q[1], 0) / s.p.length;
+        add(L, 'pad', slab(s.p.map(q => [cx + (q[0] - cx) * 0.8, cy + (q[1] - cy) * 0.8]), s.z, s.z + 0.008));
+      }
+    }
+    // Zickzack-Wangen unter dem geraden Lauf (steigt nach -x), Unterkante parallel zur Steigung
+    const run = st.steps.slice(-st.run.n), D = 0.22, n = run.length;
+    const xs = run.map(s => [Math.min(...s.p.map(q => q[0])), Math.max(...s.p.map(q => q[0]))]);
+    const rise = run[1].z - run[0].z, pts = [];
+    run.forEach((s, i) => pts.push([xs[i][1], s.z - 0.045], [xs[i][0], s.z - 0.045]));
+    pts.push([xs[n - 1][0], run[n - 1].z - 0.045 - D], [xs[0][1], run[0].z - 0.045 - rise - D]);
+    for (const y of st.run.ys) {
+      const sh = new T.Shape(); pts.forEach((p, i) => i ? sh.lineTo(p[0], p[1]) : sh.moveTo(p[0], p[1]));
+      const g = new T.ExtrudeGeometry(sh, { depth: 0.015, bevelEnabled: false }); g.translate(0, 0, y - 0.0075); add(L, 'railW', g);
     }
   }
-  // Wangen, Handlauf und Stäbe der Geschosstreppe
-  add('EG', 'stair', beam([7.48, 5.305, 1.0], [5.4, 5.305, 2.66], 0.04, 0.3));
-  add('EG', 'stair', beam([7.48, 6.275, 1.0], [5.4, 6.275, 2.66], 0.04, 0.3));
-  add('EG', 'rail', beam([7.48, 5.3, 2.03], [5.4, 5.3, 3.55], 0.05, 0.05));
-  add('EG', 'rail', cyl(7.48, 5.3, 0, 2.06, 0.04));
-  for (let x = 7.3; x > 5.45; x -= 0.26) { const z = 1.14 + (7.48 - x) / 2.08 * 1.52; add('EG', 'rail', beam([x, 5.3, z], [x, 5.3, z + 0.92], 0.02, 0.02)); }
-  // Geländer (auch Kollision)
+  // Geländer der Geschosstreppe: Antrittspfosten, Eckpfosten an den Wendelstufen, Buchenhandlauf, Stäbe parallel zur Steigung
+  {
+    const yR = 5.31, zN = (x) => 1.33 + (7.48 - x) * 0.19 / 0.26;          // Vorderkanten des geraden Laufs
+    const zT = (x) => (7 + Math.min(7, Math.floor((7.48 - x) / 0.26))) * 0.19; // Stufenoberkante an Stelle x
+    const post = (x, y, z0, z1) => add('EG', 'railW', cyl(x, y, z0, z1, 0.022, 10));
+    post(7.48, 4.84, 0, 1.18); post(7.48, yR, 0, zN(7.48) + 0.95);
+    add('EG', 'hand', tube([7.48, 4.84, 1.12], [7.48, yR - 0.03, 1.36], 0.025));
+    for (let k = 1; k <= 4; k++) add('EG', 'railW', tube([7.48, 4.84, 1.12 - 0.19 * k], [7.48, yR, 1.36 - 0.19 * k], 0.008, 6));
+    add('EG', 'hand', tube([7.48, yR, zN(7.48) + 0.9], [5.42, yR, zN(5.42) + 0.9], 0.025));
+    for (const x of [6.72, 5.96]) post(x, yR, zT(x), zN(x) + 0.88);
+    for (let k = 1; k <= 5; k++) add('EG', 'railW', tube([7.48, yR, zN(7.48) + 0.9 - 0.15 * k], [5.96, yR, zN(5.96) + 0.9 - 0.15 * k], 0.008, 6));
+    colliders.push({ ax: 7.48, ay: 4.84, bx: 7.48, by: yR, r: 0.04, z0: -0.1, z1: 1.4 });
+    colliders.push({ ax: 7.48, ay: yR, bx: 5.67, by: yR, r: 0.04, z0: 1.05, z1: 3.8 });
+  }
+  // Geländer (auch Kollision); innen wie die Treppe: weiße Pfosten und Stäbe, Buchenhandlauf
   for (const [x0, y0, x1, y1, zb, h, lvl] of H.rails) {
-    add(lvl === 'AU' ? 'AU' : lvl, 'rail', beam([x0, y0, zb + h], [x1, y1, zb + h], 0.05, 0.05));
-    const len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.round(len / 0.13));
-    for (let i = 0; i <= n; i++) { const f = i / n, x = x0 + (x1 - x0) * f, y = y0 + (y1 - y0) * f; add(lvl === 'AU' ? 'AU' : lvl, 'rail', beam([x, y, zb], [x, y, zb + h], i % 8 ? 0.02 : 0.045, i % 8 ? 0.02 : 0.045)); }
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    if (lvl === 'AU') {
+      add('AU', 'rail', beam([x0, y0, zb + h], [x1, y1, zb + h], 0.05, 0.05));
+      const n = Math.max(2, Math.round(len / 0.13));
+      for (let i = 0; i <= n; i++) { const f = i / n, x = x0 + (x1 - x0) * f, y = y0 + (y1 - y0) * f; add('AU', 'rail', beam([x, y, zb], [x, y, zb + h], i % 8 ? 0.02 : 0.045, i % 8 ? 0.02 : 0.045)); }
+    } else {
+      const n = Math.max(1, Math.round(len / 1.0));
+      for (let i = 0; i <= n; i++) { const f = i / n; add(lvl, 'railW', cyl(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, zb, zb + h - 0.02, 0.022, 10)); }
+      for (let k = 1; k <= 6; k++) add(lvl, 'railW', tube([x0, y0, zb + h - 0.135 * k], [x1, y1, zb + h - 0.135 * k], 0.008, 6));
+      add(lvl, 'hand', tube([x0, y0, zb + h], [x1, y1, zb + h], 0.025));
+    }
     colliders.push({ ax: x0, ay: y0, bx: x1, by: y1, r: 0.04, z0: zb - 0.1, z1: zb + h });
   }
 
@@ -296,8 +357,13 @@
   add('EG', colKey(0x9aa3a8), cyl(8.15, 10.25, 0, 1.65, 0.3, 20)); // WW-Speicher
 
   // ---------- Detaillierte Einrichtung nach Fotos (EG) ----------
-  const B = (m, x0, y0, x1, y1, z0, z1) => { const g = box(x0, y0, x1, y1, z0, z1); add('EG', m, g); return g; };
-  const Cy = (m, x, y, z0, z1, r, seg = 14) => add('EG', m, cyl(x, y, z0, z1, r, seg));
+  // Ebene und Fußbodenhöhe der folgenden Helfer (z-Angaben über Fußboden der Ebene LV)
+  let LV = 'EG', ZO = 0;
+  const B = (m, x0, y0, x1, y1, z0, z1) => { const g = box(x0, y0, x1, y1, z0 + ZO, z1 + ZO); add(LV, m, g); return g; };
+  const Cy = (m, x, y, z0, z1, r, seg = 14) => add(LV, m, cyl(x, y, z0 + ZO, z1 + ZO, r, seg));
+  const Bm = (m, p, q, w, h) => add(LV, m, beam([p[0], p[1], p[2] + ZO], [q[0], q[1], q[2] + ZO], w, h));
+  const Tb = (m, p, q, r, seg = 8) => add(LV, m, tube([p[0], p[1], p[2] + ZO], [q[0], q[1], q[2] + ZO], r, seg));
+  const BL = (x0, y0, x1, y1, z0, z1) => blocker(x0, y0, x1, y1, z0 + ZO, z1 + ZO);
   // UV aus Weltkoordinaten, damit Fliesen über alle Flächen durchlaufen (su/sv = Texturbreite/-höhe in m)
   function worldUV(g, su, sv) {
     const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
@@ -312,11 +378,11 @@
   }
   // Topfpflanze: Topf (Radius pr, Höhe ph) ab Höhe z, Blattwerk (Radius lr, Höhe lh)
   function plant(x, y, z, pr, ph, lr, lh, pot = 0xdcd6cc, leaf = 'leaves2') {
-    const g = new T.CylinderGeometry(pr, pr * 0.8, ph, 14); g.translate(x, z + ph / 2, y); add('EG', colKey(pot), g);
+    z += ZO; const g = new T.CylinderGeometry(pr, pr * 0.8, ph, 14); g.translate(x, z + ph / 2, y); add(LV, colKey(pot), g);
     for (let i = 0; i < 3; i++) {
       const a = i * 2.1 + x * 5 + y * 3, r = i ? lr * 0.4 : 0, s = i ? 0.7 : 1;
       const f = new T.IcosahedronGeometry(lr * s, 1); f.scale(1, lh / (2 * lr), 1);
-      f.translate(x + Math.cos(a) * r, z + ph + lh * s * 0.5 + i * lh * 0.12, y + Math.sin(a) * r); add('EG', leaf, f);
+      f.translate(x + Math.cos(a) * r, z + ph + lh * s * 0.5 + i * lh * 0.12, y + Math.sin(a) * r); add(LV, leaf, f);
     }
   }
   // Palme: Stamm und überhängende Wedel
@@ -324,8 +390,8 @@
     Cy('trunk', x, y, z, z + h, 0.04, 8);
     for (let i = 0; i < 9; i++) {
       const a = i * 0.7 + 0.3, c = Math.cos(a), s = Math.sin(a), l = 0.45 + (i % 3) * 0.08;
-      add('EG', 'leaves', beam([x, y, z + h], [x + c * l * 0.6, y + s * l * 0.6, z + h + 0.28], 0.1, 0.012));
-      add('EG', 'leaves', beam([x + c * l * 0.6, y + s * l * 0.6, z + h + 0.28], [x + c * l, y + s * l, z + h + 0.12], 0.09, 0.012));
+      Bm('leaves', [x, y, z + h], [x + c * l * 0.6, y + s * l * 0.6, z + h + 0.28], 0.1, 0.012);
+      Bm('leaves', [x + c * l * 0.6, y + s * l * 0.6, z + h + 0.28], [x + c * l, y + s * l, z + h + 0.12], 0.09, 0.012);
     }
   }
 
@@ -627,6 +693,284 @@
     B(oak, 1.86, 9.35, 1.94, 10.05, 2.575, 2.61);
     for (const [y, dx] of [[9.42, -0.06], [9.7, 0.07], [9.98, -0.04]]) add('EG', black, beam([1.9, y, 2.575], [1.9 + dx, y + 0.02, 2.47], 0.075, 0.075));
   }
+
+  // ---------- Diele EG (nach Foto): Garderobe an der Wand zum Wohnzimmer ----------
+  {
+    const white = colKey(0xf1f0ec), groove = colKey(0xd9d8d2), knob = colKey(0x8d949b);
+    B(white, 4.535, 4.5, 4.95, 5.1, 0, 2.05); BL(4.535, 4.5, 4.95, 5.1, 0, 2.05);          // Garderobenschrank, 2 Türen
+    B(groove, 4.95, 4.797, 4.953, 4.803, 0.03, 2.02);
+    for (const [y0, y1] of [[4.52, 4.78], [4.82, 5.08]]) { for (const z of [0.12, 1.08]) B(groove, 4.95, y0 + 0.05, 4.953, y1 - 0.05, z, z + 0.006); B(knob, 4.95, y0 < 4.6 ? y1 - 0.05 : y0 + 0.03, 4.97, y0 < 4.6 ? y1 - 0.03 : y0 + 0.05, 1.0, 1.12); }
+    B(white, 4.535, 5.15, 4.85, 5.95, 1.75, 1.775); B(colKey(0xc9a47a), 4.535, 5.15, 4.56, 5.95, 1.58, 1.66); // Hutablage, Hakenleiste
+    [[5.24, 0x2f3236], [5.42, 0x5b4a3c], [5.62, 0x2b3a4f], [5.82, 0x3a3d40]].forEach(([y, c]) => { B(colKey(c), 4.56, y - 0.08, 4.78, y + 0.08, 0.95, 1.6); });
+    B(white, 4.535, 5.2, 4.93, 5.95, 0.4, 0.44); for (const y of [5.22, 5.93]) B(white, 4.55, y - 0.02, 4.91, y + 0.02, 0, 0.4); // Bank
+    BL(4.535, 5.2, 4.93, 5.95, 0, 1.6);
+    [[5.3, 0x1e1f22], [5.5, 0xe9e6df], [5.72, 0x6b4f3a]].forEach(([y, c]) => { B(colKey(c), 4.6, y - 0.05, 4.86, y + 0.05, 0, 0.1); });
+  }
+
+  // ---------- Wandbeläge (Farbe, Tapete, Fliesen) als dünne Schicht vor einer Wandseite ----------
+  // a,b: Wandfläche im Grundriss, c: Punkt im Raum (Seite); z über Fußboden (z1 null = bis Decke/Schräge);
+  // holes [u0,u1,zb,zt]: u entlang der Hauptachse der Wand (wie bei den Öffnungen); zb = 0 schneidet unten ein
+  function skin(lvl, a, b, c, mat, { z0 = 0, z1 = null, holes = [], uv = null, off = 0.002, d = 0.004 } = {}) {
+    let [ax, ay] = a, [bx, by] = b;
+    const len = Math.hypot(bx - ax, by - ay);
+    let dx = (bx - ax) / len, dy = (by - ay) / len;
+    if ((c[0] - ax) * -dy + (c[1] - ay) * dx < 0) { [ax, ay, bx, by] = [bx, by, ax, ay]; dx = -dx; dy = -dy; }
+    const fl = H.FL[lvl], useX = Math.abs(dx) >= Math.abs(dy);
+    const top = (s) => Math.min(z1 ?? 99, H.roofIn(ax + dx * s) - fl, H.CEIL[lvl] - fl) - 0.002;
+    const sOf = (u) => useX ? (u - ax) / dx : (u - ay) / dy;
+    const hs = holes.map(([u0, u1, zb, zt]) => { const s0 = sOf(u0), s1 = sOf(u1); return [Math.min(s0, s1), Math.max(s0, s1), Math.max(zb, z0), zt]; });
+    const sh = new T.Shape(); sh.moveTo(0, z0);
+    for (const [s0, s1, zb, zt] of hs.filter(h => h[2] <= z0 + 0.01).sort((p, q) => p[0] - q[0])) { sh.lineTo(s0, z0); sh.lineTo(s0, zt); sh.lineTo(s1, zt); sh.lineTo(s1, z0); }
+    sh.lineTo(len, z0);
+    const ss = [len, ...(Math.abs(dx) > 1e-6 ? breaks.map(x => (x - ax) / dx) : []).filter(s => s > 0.001 && s < len - 0.001).sort((p, q) => q - p), 0];
+    ss.forEach(s => sh.lineTo(s, top(s)));
+    for (const [s0, s1, zb, zt] of hs.filter(h => h[2] > z0 + 0.01)) { const p = new T.Path(); p.moveTo(s0, zb); p.lineTo(s0, zt); p.lineTo(s1, zt); p.lineTo(s1, zb); p.lineTo(s0, zb); sh.holes.push(p); }
+    const g = new T.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false });
+    const e1 = new T.Vector3(dx, 0, dy), e2 = new T.Vector3(0, 1, 0), e3 = new T.Vector3(-dy, 0, dx);
+    g.applyMatrix4(new T.Matrix4().makeBasis(e1, e2, e3).setPosition(ax + e3.x * off, fl, ay + e3.z * off));
+    if (uv) uv(g); add(lvl, mat, g); return g;
+  }
+  const stripeUV = (g) => { const p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getZ(i) / 0.5, p.getY(i)); return g; };
+  // Belag unter einer Dachschräge (side 0 = Süd/x klein, 1 = Nord), y0..y1
+  function slopeSkin(side, y0, y1, mat, uv) {
+    const xa = side ? H.W - 0.495 : 0.495, xb = side ? H.W - 2.085 : 2.085, o = 0.025;
+    const g = new T.BoxGeometry(Math.hypot(xb - xa, 1.59), 0.003, y1 - y0);
+    g.rotateZ(side ? -Math.PI / 4 : Math.PI / 4);
+    g.translate((xa + xb) / 2 + (side ? -o : o) * Math.SQRT1_2, (3.66 + 5.25) / 2 + 0.01 - o * Math.SQRT1_2, (y0 + y1) / 2);
+    if (uv) uv(g); add('DGD', mat, g); return g;
+  }
+  // Tür (Buche) geöffnet: Band bei s auf der Wandachse a->b, Raumseite c, Öffnungswinkel deg
+  function leafOpen(a, b, c, sH, sOpen, deg) {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+    let n = [-d[1], d[0]]; if ((c[0] - a[0]) * n[0] + (c[1] - a[1]) * n[1] < 0) n = [-n[0], -n[1]];
+    const dir = Math.sign(sOpen - sH), t = deg * Math.PI / 180;           // geschlossen zeigt das Blatt von sH nach sOpen
+    const v = [Math.cos(t) * d[0] * dir + Math.sin(t) * n[0], Math.cos(t) * d[1] * dir + Math.sin(t) * n[1]];
+    const sh = sH + dir * 0.03, q0 = [a[0] + d[0] * sh + n[0] * 0.08, a[1] + d[1] * sh + n[1] * 0.08], q1 = [q0[0] + v[0] * 0.84, q0[1] + v[1] * 0.84];
+    Bm('beech', [q0[0], q0[1], 1.0], [q1[0], q1[1], 1.0], 0.04, 1.98);
+    const hx = q0[0] + v[0] * 0.76, hy = q0[1] + v[1] * 0.76, nx = -v[1], ny = v[0];
+    for (const k of [-1, 1]) { Bm(colKey(0xc6ccd2), [hx + nx * k * 0.03, hy + ny * k * 0.03, 1.05], [hx + nx * k * 0.06, hy + ny * k * 0.06, 1.05], 0.02, 0.02); Bm(colKey(0xc6ccd2), [hx + nx * k * 0.06, hy + ny * k * 0.06, 1.05], [hx + nx * k * 0.06 - v[0] * 0.12, hy + ny * k * 0.06 - v[1] * 0.12, 1.05], 0.02, 0.02); }
+    colliders.push({ ax: q0[0], ay: q0[1], bx: q1[0], by: q1[1], r: 0.03, z0: ZO, z1: ZO + 2 });
+  }
+  // Heizkörper an einer Wand parallel zu y (x0..x1 Tiefe) oder x
+  function radiator(x0, y0, x1, y1, z0 = 0.15, z1 = 0.72) {
+    const w = colKey(0xf4f3ef), alongY = y1 - y0 > x1 - x0;
+    B(w, x0, y0, x1, y1, z0, z1);
+    if (alongY) for (let y = y0 + 0.02; y < y1 - 0.02; y += 0.05) B(w, x0 - 0.012, y, x1 + 0.012, y + 0.025, z0 + 0.02, z1 - 0.02);
+    else for (let x = x0 + 0.02; x < x1 - 0.02; x += 0.05) B(w, x, y0 - 0.012, x + 0.025, y1 + 0.012, z0 + 0.02, z1 - 0.02);
+    BL(x0, y0, x1, y1, z0, z1);
+  }
+  // große Blattpflanze (Strelitzie) im Korb
+  function bigPlant(x, y, h) {
+    Cy(colKey(0xa08562), x, y, 0, 0.3, 0.17, 16);
+    for (let k = 0; k < 7; k++) {
+      const a = k * 2.4 + 0.5, r = 0.18 + (k % 3) * 0.08, zt = 0.75 + (k / 6) * (h - 1.0);
+      const sx = x + Math.cos(a) * r * 0.4, sy = y + Math.sin(a) * r * 0.4;
+      Tb('leaves', [x, y, 0.28], [sx, sy, zt], 0.008, 5);
+      const ex = sx + Math.cos(a) * r, ey = sy + Math.sin(a) * r, ez = zt + 0.35;
+      const A = new T.Vector3(sx, zt + ZO, sy), E = new T.Vector3(ex, ez + ZO, ey), dd = E.clone().sub(A), L = dd.length();
+      const g = new T.SphereGeometry(0.5, 10, 6); g.scale(L, 0.012, 0.22);
+      const m = new T.Matrix4().makeRotationFromQuaternion(new T.Quaternion().setFromUnitVectors(X1, dd.normalize())); m.setPosition(A.add(E).multiplyScalar(0.5));
+      g.applyMatrix4(m); add(LV, 'leaves', g);
+    }
+    BL(x - 0.2, y - 0.2, x + 0.2, y + 0.2, 0, 1.2);
+  }
+
+  LV = 'DG'; ZO = H.FL.DG;
+  const DGc = { white: colKey(0xf3f2ee), black: colKey(0x1d1e20), chrome: colKey(0xc6ccd2), greyA: colKey(0x9ea2a6), greyB: colKey(0xc3c4c5) };
+
+  // ---------- Kind II (nach Fotos, Schlafzimmer): x 0.495–4.295, y 0.285–5.42, Tür in der Schrägwand zum Flur ----------
+  {
+    const { white, black, chrome, greyA, greyB } = DGc;
+    // Wände: grau (Schrankwand, Türwand), hellgrau (Rückwand), Streifentapete auf Schräge und Drempel
+    skin('DG', [4.295, 0.285], [4.295, 4.42], [3, 2], greyA);
+    skin('DG', [4.3118, 4.4033], [3.4368, 5.2783], [3, 4], greyA, { holes: [[3.5614, 4.1872, 0, 2.01]] });
+    skin('DG', [0.495, 5.42], [3.42, 5.42], [2, 3], greyB);
+    skin('DG', [0.495, 0.285], [0.495, 5.42], [2, 3], 'stripe', { uv: stripeUV });
+    slopeSkin(0, 0.285, 5.42, 'stripe', stripeUV);
+    leafOpen([4.3525, 4.444], [3.4775, 5.319], [3, 4], 1.0612, 0.1762, 90);
+    // Boxspringbett (grau) mit salbeigrüner Bettwäsche, Kopfende am Giebel
+    const base = colKey(0xa9aba7), sage = colKey(0x9db3a1), sage2 = colKey(0x8fa694), linen = colKey(0xe9e6de);
+    for (const [x, y] of [[1.0, 0.36], [2.4, 0.36], [1.0, 2.24], [2.4, 2.24]]) Cy(colKey(0xc9a47a), x, y, 0, 0.1, 0.022, 8);
+    B(base, 0.95, 0.3, 2.55, 2.3, 0.1, 0.42); B(colKey(0xb5b7b3), 0.96, 0.31, 2.54, 2.29, 0.42, 0.6);
+    B(linen, 1.05, 0.34, 1.7, 0.74, 0.6, 0.72); B(linen, 1.8, 0.34, 2.45, 0.74, 0.6, 0.72);
+    B(sage, 0.93, 0.8, 1.74, 2.33, 0.6, 0.7); B(sage2, 1.76, 0.75, 2.57, 2.33, 0.6, 0.68);
+    Bm(sage, [1.3, 1.1, 0.74], [1.5, 1.8, 0.78], 0.5, 0.1); Bm(sage2, [2.1, 1.0, 0.72], [2.2, 1.7, 0.79], 0.45, 0.12);
+    BL(0.95, 0.3, 2.55, 2.3, 0, 0.75);
+    // Nachttisch in der Ecke unter der Schräge, zweiter an der Rückwand
+    B(white, 0.5, 0.3, 0.9, 0.7, 0, 0.5); B(colKey(0xd9d8d2), 0.9, 0.33, 0.903, 0.67, 0.27, 0.275); plant(0.7, 0.5, 0.5, 0.06, 0.1, 0.1, 0.18, 0xe8e4da, 'leaves');
+    B(white, 0.5, 4.97, 0.9, 5.4, 0, 0.5);
+    // weiße Vorhänge vor dem bodentiefen Fenster
+    const cur = colKey(0xf4f1ea);
+    Tb(chrome, [2.25, 0.36, 2.36], [3.6, 0.36, 2.36], 0.01);
+    for (const [x0, n] of [[2.27, 6], [3.16, 6]]) for (let k = 0; k < n; k++) B(cur, x0 + k * 0.065, 0.33 + (k % 2) * 0.025, x0 + (k + 1) * 0.065, 0.36 + (k % 2) * 0.025, 0.03, 2.34);
+    // Kleiderschrank (3 Türen, weiß, Rahmenfüllungen, schwarze Griffe) an der Wand zu Kind III
+    const wf = colKey(0xe7e6e1);
+    B(white, 3.71, 2.35, 4.29, 3.85, 0, 1.98); BL(3.71, 2.35, 4.29, 3.85, 0, 1.98);
+    for (let i = 0; i < 3; i++) {
+      const y0 = 2.355 + i * 0.5, y1 = y0 + 0.49;
+      for (const [z0, z1] of [[0.1, 0.95], [1.0, 1.42], [1.47, 1.9]]) { B(wf, 3.705, y0 + 0.07, 3.71, y1 - 0.07, z0, z0 + 0.01); B(wf, 3.705, y0 + 0.07, 3.71, y1 - 0.07, z1 - 0.01, z1); B(wf, 3.705, y0 + 0.07, 3.71, y0 + 0.08, z0, z1); B(wf, 3.705, y1 - 0.08, 3.71, y1 - 0.07, z0, z1); }
+      B(colKey(0xcfcec8), 3.706, y1 + 0.002, 3.71, y1 + 0.008, 0.02, 1.96);
+      const hy = i === 1 ? y0 + 0.04 : i === 0 ? y1 - 0.04 : y0 + 0.04; B(black, 3.68, hy - 0.008, 3.7, hy + 0.008, 0.95, 1.12);
+    }
+    const pil = new T.SphereGeometry(0.5, 12, 8); pil.scale(0.5, 0.16, 0.6); pil.translate(4.0, ZO + 2.06, 3.3); add('DG', colKey(0xb9c3cc), pil);
+    // Nachtkommode mit Lampe neben dem Schrank
+    B(white, 3.82, 3.9, 4.29, 4.32, 0, 0.62); for (const z of [0.3, 0.46]) B(colKey(0xd9d8d2), 3.817, 3.93, 3.82, 4.29, z, z + 0.006);
+    for (const z of [0.38, 0.54]) Cy(colKey(0xbfc3c6), 3.81, 4.11, z - 0.012, z + 0.012, 0.012, 8);
+    BL(3.82, 3.9, 4.29, 4.32, 0, 0.62);
+    Cy(chrome, 4.05, 4.11, 0.62, 0.64, 0.08, 14); Cy(chrome, 4.05, 4.11, 0.64, 1.05, 0.012, 8);
+    { const g = new T.CylinderGeometry(0.13, 0.15, 0.24, 18, 1, true); g.translate(4.05, ZO + 1.12, 4.11); add('DG', colKey(0xf3efe6), g); }
+    // Kommode (3 Schubladen) mit Fernseher an der Rückwand, Heizkörper, Kleiderständer
+    B(white, 1.5, 4.92, 2.5, 5.42, 0, 0.96); BL(1.5, 4.92, 2.5, 5.42, 0, 0.96);
+    for (const z of [0.33, 0.62]) B(colKey(0xd9d8d2), 1.52, 4.917, 2.48, 4.92, z, z + 0.006);
+    for (const z of [0.2, 0.48, 0.78]) for (const x of [1.72, 2.28]) B(black, x - 0.04, 4.905, x + 0.04, 4.917, z, z + 0.015);
+    B(black, 1.92, 5.15, 2.08, 5.3, 0.96, 0.98); Cy(black, 2.0, 5.24, 0.98, 1.06, 0.015, 6);
+    B(black, 1.6, 5.22, 2.4, 5.26, 1.04, 1.52); B(colKey(0x2c3a4a), 1.62, 5.217, 2.38, 5.22, 1.06, 1.5);
+    radiator(2.6, 5.36, 3.3, 5.42);
+    for (const x of [2.7, 3.2]) Tb(white, [x, 5.05, 0], [x, 5.05, 1.2], 0.01, 6);
+    Tb(white, [2.7, 5.05, 1.2], [3.2, 5.05, 1.2], 0.01, 6); B(colKey(0x2d3033), 2.78, 4.98, 3.12, 5.12, 0.55, 1.18);
+    B(colKey(0x232528), 2.6, 4.6, 3.05, 4.8, 0, 0.3);                       // Koffer
+    // Schienenstrahler an der Decke
+    B(black, 2.2, 2.6, 3.4, 2.63, 2.37, 2.395);
+    for (const x of [2.4, 2.85, 3.25]) { Tb(black, [x, 2.615, 2.37], [x - 0.04, 2.615, 2.29], 0.01, 6); Cy(black, x - 0.05, 2.615, 2.18, 2.29, 0.035, 10); }
+  }
+
+  // ---------- Kind III (nach Fotos, Büro): x 4.41–8.335, y 0.285–5.17, Tür in der Schrägwand zum Flur ----------
+  {
+    const { white, black, chrome } = DGc;
+    leafOpen([4.3525, 4.394], [5.186, 5.2275], [6, 3], 1.0318, 0.1468, 125);
+    // höhenverstellbarer Schreibtisch (weiß) am Giebel neben dem Fenster
+    B(white, 4.45, 0.3, 5.65, 1.0, 0.72, 0.745); BL(4.45, 0.3, 5.65, 1.0, 0, 0.75);
+    for (const x of [4.58, 5.52]) { B(white, x - 0.03, 0.6, x + 0.03, 0.68, 0.04, 0.72); B(white, x - 0.035, 0.34, x + 0.035, 0.96, 0, 0.04); }
+    B(white, 4.58, 0.6, 5.52, 0.66, 0.66, 0.72);
+    B(colKey(0x8a6a4f), 4.86, 0.56, 5.46, 0.92, 0.745, 0.749); B(black, 5.0, 0.66, 5.42, 0.8, 0.749, 0.765); // Schreibunterlage, Tastatur
+    Cy(black, 5.12, 0.46, 0.745, 0.86, 0.015, 6); B(black, 5.04, 0.4, 5.2, 0.52, 0.745, 0.752);              // Bildschirm
+    B(black, 4.86, 0.43, 5.4, 0.46, 0.86, 1.2); B(colKey(0x223344), 4.87, 0.46, 5.39, 0.462, 0.87, 1.19);
+    Bm(colKey(0xd8dadc), [4.56, 0.55, 0.76], [4.84, 0.55, 0.76], 0.24, 0.01); Bm(colKey(0xd8dadc), [4.56, 0.48, 0.9], [4.84, 0.48, 0.9], 0.012, 0.2); // Laptop auf Ständer
+    Bm(colKey(0x2a2b2d), [4.58, 0.6, 0.82], [4.82, 0.6, 0.84], 0.22, 0.012);
+    B(white, 5.46, 0.36, 5.6, 0.5, 0.745, 0.86); plant(5.55, 0.62, 0.745, 0.05, 0.08, 0.1, 0.2, 0xf2efe8, 'leaves');
+    // Bürostuhl (schwarz, Netzrücken, Kopfstütze) vor dem Fenster
+    { const cx = 5.6, cy = 1.45;
+      for (let k = 0; k < 5; k++) { const a = k * 1.2566; Tb(black, [cx, cy, 0.07], [cx + Math.cos(a) * 0.3, cy + Math.sin(a) * 0.3, 0.05], 0.018, 6); Cy(black, cx + Math.cos(a) * 0.3, cy + Math.sin(a) * 0.3, 0, 0.05, 0.025, 8); }
+      Cy(black, cx, cy, 0.07, 0.44, 0.025, 8); B(black, cx - 0.25, cy - 0.24, cx + 0.25, cy + 0.22, 0.44, 0.52);
+      B(colKey(0x2a2c2f), cx - 0.23, cy + 0.2, cx + 0.23, cy + 0.26, 0.58, 1.12); B(black, cx - 0.12, cy + 0.22, cx + 0.12, cy + 0.28, 1.15, 1.3);
+      for (const k of [-1, 1]) { B(black, cx + k * 0.27 - 0.025, cy - 0.15, cx + k * 0.27 + 0.025, cy + 0.15, 0.68, 0.71); B(black, cx + k * 0.27 - 0.015, cy + 0.05, cx + k * 0.27 + 0.015, cy + 0.12, 0.5, 0.68); }
+      blocker(cx - 0.3, cy - 0.3, cx + 0.3, cy + 0.3, ZO, ZO + 1.2); }
+    // Bilderleiste mit Pflanzen und Poster
+    B(colKey(0xc9a47a), 4.55, 0.285, 5.38, 0.37, 1.76, 1.78);
+    B(colKey(0x3f5f7a), 4.96, 0.3, 5.2, 0.31, 1.78, 2.13); B(colKey(0xc6763c), 4.99, 0.31, 5.17, 0.312, 1.82, 1.98);
+    plant(4.66, 0.33, 1.78, 0.045, 0.07, 0.08, 0.12, 0xb9bdc0, 'leaves'); plant(5.28, 0.33, 1.78, 0.045, 0.08, 0.06, 0.18, 0xf2efe8, 'leaves2'); plant(5.37, 0.34, 1.78, 0.04, 0.06, 0.06, 0.1, 0x9aa0a4, 'leaves');
+    // grauer Vorhang an schwarzer Stange (Fenster x 5.41–6.42)
+    Tb(black, [5.3, 0.37, 2.36], [6.78, 0.37, 2.36], 0.01);
+    for (let k = 0; k < 5; k++) B(colKey(0x8e8b86), 6.43 + k * 0.06, 0.32 + (k % 2) * 0.025, 6.43 + (k + 1) * 0.06, 0.35 + (k % 2) * 0.025, 0.02, 2.34);
+    // schwarzes Metallregal an der Südwand mit Büchern, Gitarre obenauf
+    { const x0 = 4.42, x1 = 4.78, y0 = 1.15, y1 = 2.05;
+      for (const [x, y] of [[x0 + 0.015, y0 + 0.015], [x1 - 0.015, y0 + 0.015], [x0 + 0.015, y1 - 0.015], [x1 - 0.015, y1 - 0.015]]) B(black, x - 0.012, y - 0.012, x + 0.012, y + 0.012, 0, 1.78);
+      const zs = [0.08, 0.44, 0.8, 1.16, 1.52, 1.76];
+      zs.forEach(z => B(black, x0, y0, x1, y1, z - 0.015, z));
+      const books = [0x3f6e8c, 0xd9c08a, 0x8b3a3a, 0xe8e4da, 0x2f4f3f, 0xb27b4a, 0x5a4e7a, 0xc9c3b5];
+      for (const [zi, from, to] of [[2, 1.2, 1.75], [3, 1.2, 1.6], [4, 1.22, 1.55], [1, 1.25, 1.45]]) {
+        let y = from, i = zi; while (y < to) { const w = 0.03 + (i % 3) * 0.012, h = 0.2 + (i % 4) * 0.025; B(colKey(books[i % books.length]), x0 + 0.06, y, x0 + 0.26, y + w, zs[zi], zs[zi] + h); y += w + 0.003; i++; }
+      }
+      B(colKey(0xb08a5a), x0 + 0.03, y0 + 0.05, x1 - 0.05, y0 + 0.45, 0.08, 0.36); B(colKey(0xc99a9a), x0 + 0.05, y0 + 0.5, x1 - 0.05, y0 + 0.85, 0.08, 0.24);
+      B(colKey(0xd3784a), x0 + 0.04, y0 + 0.1, x1 - 0.06, y0 + 0.45, 0.44, 0.52); B(colKey(0x3a3d42), x0 + 0.05, y0 + 0.1, x1 - 0.05, y0 + 0.4, 1.16, 1.36);
+      { const g = new T.CylinderGeometry(0.17, 0.17, 0.09, 16); g.translate(x0 + 0.18, ZO + 1.825, y0 + 0.3); add('DG', black, g);
+        const h = new T.CylinderGeometry(0.13, 0.13, 0.09, 16); h.translate(x0 + 0.18, ZO + 1.825, y0 + 0.58); add('DG', black, h);
+        Bm(black, [x0 + 0.18, y0 + 0.65, 1.83], [x0 + 0.18, y1 + 0.08, 1.83], 0.05, 0.03); }
+      BL(x0, y0, x1, y1, 0, 1.78); }
+    // Kallax-Regal (4 x 2, schwarzbraun) mit Körben und Ordnern am Drempel, Kommode mit Drucker
+    { const dk = colKey(0x2b2521), x0 = 7.945, x1 = 8.335, y0 = 0.8, y1 = 2.27, h = 0.77;
+      B(dk, x0, y0, x1, y1, 0, 0.035); B(dk, x0, y0, x1, y1, h - 0.035, h); B(dk, x0, y0, x1, y0 + 0.035, 0, h); B(dk, x0, y1 - 0.035, x1, y1, 0, h);
+      B(dk, x0, y0, x1, y1, 0.3775, 0.3925);
+      const cw = (y1 - y0 - 0.07 - 0.045) / 4;
+      for (let i = 1; i < 4; i++) { const y = y0 + 0.035 + i * cw + (i - 1) * 0.015; B(dk, x0, y, x1, y + 0.015, 0, h); }
+      for (let i = 0; i < 4; i++) {
+        const ya = y0 + 0.035 + i * (cw + 0.015);
+        B(colKey(0xb08a5a), x0 + 0.02, ya + 0.02, x1 - 0.02, ya + cw - 0.02, 0.035, 0.355);
+        if (i < 2) for (let k = 0; k < 4; k++) B(colKey(k % 2 ? 0xeeeeea : 0x1e1f22), x0 + 0.05, ya + 0.02 + k * 0.08, x1 - 0.03, ya + 0.09 + k * 0.08, 0.3925, 0.71);
+        else B(colKey(i === 2 ? 0xd9d4c4 : 0xc8a46a), x0 + 0.06, ya + 0.04, x1 - 0.05, ya + cw - 0.05, 0.3925, 0.52);
+      }
+      B(black, x0 + 0.03, 1.35, x0 + 0.2, 1.85, h, h + 0.02); B(black, 8.05, 1.95, 8.2, 2.15, h, h + 0.05);
+      BL(x0, y0, x1, y1, 0, h);
+      B(white, 7.855, 0.33, 8.335, 0.73, 0, 0.555); B(colKey(0xd9d8d2), 7.852, 0.35, 7.855, 0.71, 0.275, 0.281);
+      B(black, 7.95, 0.36, 8.3, 0.72, 0.555, 0.72); B(colKey(0x3a3d42), 7.9, 0.4, 7.95, 0.68, 0.62, 0.64); BL(7.855, 0.33, 8.335, 0.73, 0, 0.72); }
+    // grauer Hochflor-Teppich
+    B(colKey(0x6d6d6b), 6.1, 1.25, 7.55, 3.1, 0, 0.022);
+    // Strelitzie im Korb, Beistelltisch mit Luftreiniger, Wäscheständer vor dem Heizkörper
+    bigPlant(7.25, 4.45, 1.75);
+    B(white, 7.85, 3.45, 8.3, 3.95, 0.48, 0.5); for (const [x, y] of [[7.88, 3.48], [8.27, 3.48], [7.88, 3.92], [8.27, 3.92]]) B(white, x - 0.015, y - 0.015, x + 0.015, y + 0.015, 0, 0.48);
+    B(colKey(0xe9e9e6), 7.98, 3.6, 8.18, 3.8, 0.5, 0.78); BL(7.85, 3.45, 8.3, 3.95, 0, 0.8);
+    radiator(6.05, 5.11, 6.85, 5.17);
+    for (const [p, q] of [[[6.2, 4.6, 0], [7.0, 4.95, 0.9]], [[7.0, 4.6, 0], [6.2, 4.95, 0.9]], [[6.2, 4.95, 0], [7.0, 4.6, 0.9]]]) Tb(black, p, q, 0.01, 5);
+    B(colKey(0x2d3033), 6.25, 4.6, 6.95, 4.96, 0.88, 0.92); B(colKey(0x3a3c40), 6.3, 4.62, 6.6, 4.94, 0.45, 0.9); B(colKey(0x44474b), 6.7, 4.62, 6.9, 4.94, 0.55, 0.9);
+    BL(6.2, 4.6, 7.0, 4.96, 0, 0.92);
+  }
+
+  // ---------- Bad DG (nach Fotos): x 4.285–7.9, y 7.66–10.67 ----------
+  {
+    const { white, black, chrome } = DGc;
+    const tUV = (g) => worldUV(g, 0.6, 0.6), T_ = (x0, y0, x1, y1, z0, z1) => add('DG', 'wtile30', worldUV(box(x0, y0, x1, y1, z0 + ZO, z1 + ZO), 0.6, 0.6));
+    // Wandfliesen 30 x 30 bis zur Decke bzw. Schräge, Fischbordüre auf 1,47–1,55 m
+    skin('DG', [4.285, 7.66], [4.285, 10.67], [6, 9], 'wtile30', { uv: tUV });
+    skin('DG', [4.285, 10.67], [7.9, 10.67], [6, 9], 'wtile30', { uv: tUV, holes: [[5.16, 6.42, 1.0, 2.385]] });
+    skin('DG', [4.285, 7.66], [7.9, 7.66], [6, 9], 'wtile30', { uv: tUV, holes: [[5.2, 6.085, 0, 2.01]] });
+    skin('DG', [7.9, 7.66], [7.9, 10.67], [6, 9], 'wtile30', { uv: tUV });
+    const bUV = (g) => worldUV(g, 0.6, 0.08), bo = { z0: 1.47, z1: 1.55, off: 0.006, d: 0.004, uv: bUV };
+    skin('DG', [4.285, 7.66], [4.285, 10.67], [6, 9], 'fish', bo);
+    for (const [a, b] of [[4.285, 5.16], [6.42, 7.58]]) skin('DG', [a, 10.67], [b, 10.67], [6, 9], 'fish', bo);
+    for (const [a, b] of [[4.285, 5.2], [6.085, 7.58]]) skin('DG', [a, 7.66], [b, 7.66], [6, 9], 'fish', bo);
+    B(colKey(0x6fb0c8), 6.92, 10.66, 7.07, 10.668, 1.27, 1.42); B(colKey(0xe8c25a), 6.97, 10.659, 7.03, 10.668, 1.31, 1.37);   // Dekorfliesen
+    B(colKey(0x6fb0c8), 6.84, 10.66, 6.99, 10.668, 1.12, 1.27);
+    B(colKey(0x6fb0c8), 4.286, 8.95, 4.294, 9.1, 1.25, 1.4); B(colKey(0xe8c25a), 4.287, 9.0, 4.295, 9.05, 1.3, 1.35);
+    leafOpen([3.42, 7.6025], [7.9, 7.6025], [6, 9], 5.2 - 3.42, 6.085 - 3.42, 92); // Band an der Südseite, Blick vom Türrahmen auf die Wanne frei
+    // Badewanne mit gefliester Schürze unter der Schräge, gefliester Absatz am Kopfende, Armatur mit Brauseschlauch
+    T_(7.12, 7.9, 7.9, 9.6, 0, 0.55); BL(7.12, 7.9, 7.9, 9.6, 0, 0.6);
+    B(white, 7.1, 7.88, 7.9, 9.62, 0.55, 0.6);
+    B(colKey(0xeef1f2), 7.22, 8.02, 7.8, 9.48, 0.6, 0.602); B(colKey(0xdfe4e6), 7.24, 8.05, 7.78, 9.45, 0.598, 0.6005);
+    T_(7.12, 7.66, 7.9, 7.88, 0, 0.92); B(white, 7.12, 7.66, 7.9, 7.88, 0.92, 0.94);
+    B(colKey(0x8d857a), 7.5, 7.68, 7.86, 7.86, 0.94, 1.06); [[7.55, 0xe7e0f0], [7.62, 0x2f6fa8], [7.7, 0xf2f2f2], [7.78, 0xd9b2c8]].forEach(([x, c]) => B(colKey(c), x - 0.025, 7.74, x + 0.025, 7.8, 0.94, 1.14));
+    B(chrome, 7.84, 8.15, 7.9, 8.3, 0.74, 0.79); Bm(chrome, [7.84, 8.22, 0.76], [7.74, 8.22, 0.72], 0.02, 0.02);
+    Tb(chrome, [7.74, 8.22, 0.72], [7.6, 8.35, 0.62], 0.008, 5); Tb(chrome, [7.6, 8.35, 0.62], [7.78, 8.28, 0.95], 0.008, 5);
+    // wandhängendes WC vor gefliester Vorwand (Drückerplatte), Papierhalter, Bürste
+    T_(7.6, 9.65, 7.9, 10.67, 0, 1.15); B(white, 7.6, 9.65, 7.9, 10.67, 1.15, 1.17); BL(7.6, 9.65, 7.9, 10.67, 0, 1.2);
+    B(white, 7.594, 9.98, 7.6, 10.22, 0.98, 1.1); B(colKey(0xdcdfe0), 7.592, 10.03, 7.594, 10.17, 1.0, 1.08);
+    { const g = new T.CylinderGeometry(0.2, 0.15, 0.32, 18); g.scale(1.4, 1, 1); g.translate(7.33, ZO + 0.26, 10.1); add('DG', white, g); }
+    B(white, 7.05, 9.92, 7.56, 10.28, 0.42, 0.44); Bm(white, [7.56, 10.1, 0.44], [7.56, 10.1, 0.86], 0.36, 0.03);
+    BL(7.05, 9.92, 7.6, 10.28, 0, 0.45);
+    B(chrome, 6.83, 10.63, 6.87, 10.665, 0.7, 0.74); Cy(white, 6.85, 10.6, 0.6, 0.74, 0.055, 12);
+    Cy(white, 6.75, 10.52, 0, 0.12, 0.05, 12); Cy(chrome, 6.75, 10.52, 0.12, 0.4, 0.008, 6);
+    // Heizkörper unter dem Fenster
+    radiator(5.05, 10.58, 6.35, 10.665, 0.15, 0.72);
+    // Waschtisch: Unterschrank (weiß, 2 Türen), Becken, schwarze Armatur, Spiegelschrank mit 2 Türen
+    const vy0 = 9.48, vy1 = 10.08;
+    B(white, 4.285, vy0, 4.66, vy1, 0.06, 0.6); BL(4.285, vy0, 4.66, vy1, 0, 0.85);
+    B(colKey(0xd9d8d2), 4.66, (vy0 + vy1) / 2 - 0.002, 4.662, (vy0 + vy1) / 2 + 0.002, 0.08, 0.45); B(colKey(0xd9d8d2), 4.66, vy0 + 0.01, 4.662, vy1 - 0.01, 0.45, 0.455);
+    for (const y of [(vy0 + vy1) / 2 - 0.1, (vy0 + vy1) / 2 + 0.1]) B(chrome, 4.662, y - 0.06, 4.672, y + 0.06, 0.5, 0.515);
+    { const g = new T.CylinderGeometry(0.26, 0.2, 0.16, 20, 1); g.scale(0.85, 1, 1.15); g.translate(4.5, ZO + 0.72, (vy0 + vy1) / 2); add('DG', white, g);
+      B(colKey(0xe8ecee), 4.42, vy0 + 0.12, 4.66, vy1 - 0.12, 0.795, 0.8); }
+    B(black, 4.33, 9.76, 4.37, 9.8, 0.8, 1.02); Bm(black, [4.35, 9.78, 1.0], [4.46, 9.78, 0.96], 0.025, 0.025);
+    Cy(colKey(0xe2b84a), 4.36, 9.9, 0.8, 0.96, 0.03, 10);
+    B(white, 4.285, vy0 - 0.02, 4.44, vy1 + 0.02, 1.1, 1.84);
+    for (const [y0, y1] of [[vy0, (vy0 + vy1) / 2 - 0.004], [(vy0 + vy1) / 2 + 0.004, vy1]]) B(colKey(0xb9c7ce), 4.44, y0 + 0.01, 4.444, y1 - 0.01, 1.12, 1.82);
+    B(white, 4.285, 9.6, 4.31, 9.64, 1.22, 1.28);   // Lichtschalter-Abdeckung
+    // Seitenschrank mit Pflanze in der Ecke am Giebel
+    B(white, 4.285, 10.18, 4.62, 10.66, 0, 0.88); B(colKey(0xd9d8d2), 4.62, 10.2, 4.623, 10.64, 0.6, 0.606); BL(4.285, 10.18, 4.62, 10.66, 0, 0.88);
+    plant(4.4, 10.55, 0.88, 0.06, 0.1, 0.12, 0.18, 0x2f3134, 'leaves');
+    // Handtuchhaken mit grauem Handtuch, Bambusregal mit Körben und Handtüchern, Pflanze obenauf, Wäschesammler
+    B(chrome, 4.285, 9.25, 4.31, 9.28, 1.52, 1.55); B(colKey(0x8f9396), 4.29, 9.17, 4.32, 9.36, 0.85, 1.53);
+    { const bam = colKey(0xc9a063), x0 = 4.29, x1 = 4.63, y0 = 8.6, y1 = 9.05;
+      for (const [x, y] of [[x0 + 0.02, y0 + 0.02], [x1 - 0.02, y0 + 0.02], [x0 + 0.02, y1 - 0.02], [x1 - 0.02, y1 - 0.02]]) B(bam, x - 0.016, y - 0.016, x + 0.016, y + 0.016, 0, 1.62);
+      const zs = [0.08, 0.38, 0.66, 0.94, 1.22, 1.6];
+      zs.forEach(z => { for (let k = 0; k < 5; k++) B(bam, x0 + 0.03 + k * 0.065, y0, x0 + 0.08 + k * 0.065, y1, z - 0.018, z); });
+      const tw = colKey(0x7d8186);
+      B(tw, x0 + 0.04, y0 + 0.05, x1 - 0.04, y1 - 0.05, 0.08, 0.24); B(tw, x0 + 0.04, y0 + 0.05, x1 - 0.04, y1 - 0.05, 0.38, 0.5); B(tw, x0 + 0.04, y0 + 0.05, x1 - 0.04, y1 - 0.05, 0.66, 0.8);
+      B(colKey(0xb98f5e), x0 + 0.04, y0 + 0.04, x1 - 0.04, y1 - 0.04, 0.94, 1.1); B(colKey(0xb98f5e), x0 + 0.04, y0 + 0.04, x1 - 0.04, y1 - 0.04, 1.22, 1.38);
+      plant(x0 + 0.17, y0 + 0.22, 1.6, 0.08, 0.1, 0.16, 0.22, 0xb98f5e, 'leaves'); BL(x0, y0, x1, y1, 0, 1.62); }
+    B(colKey(0xeae5d9), 4.32, 8.05, 4.8, 8.55, 0, 0.68); Tb(colKey(0xc9a063), [4.32, 8.05, 0.7], [4.8, 8.55, 0.7], 0.012, 6);
+    B(colKey(0x1e1f22), 4.36, 8.1, 4.76, 8.5, 0.66, 0.78); BL(4.32, 8.05, 4.8, 8.55, 0, 0.75);
+    B(colKey(0xf2f1ec), 4.33, 7.7, 5.15, 8.0, 0, 0.015);                 // heller Vorleger/Duschtasse in der Ecke
+    B(chrome, 4.285, 7.8, 4.31, 8.0, 1.2, 1.22);                         // Handtuchhalter
+  }
+  LV = 'EG'; ZO = 0;
 
   // ---------- Zusammenführen ----------
   function merge(list) {

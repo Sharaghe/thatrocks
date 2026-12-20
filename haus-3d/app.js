@@ -145,7 +145,7 @@
   let ms = 1, mcw = 0, mch = 0;
   function setMapL(l) { st.mapL = l; document.querySelectorAll('#mapTabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === l)); }
   document.querySelectorAll('#mapTabs button').forEach(b => b.onclick = () => { setMapL(b.dataset.l); if (st.mode === 'orbit' && st.show !== 'all') { st.show = b.dataset.l; applyShow(); } });
-  const FC = { wood: '#ead9bf', tile: '#dde3e6', tileGrey: '#c9cccd', stone: '#d4d0c8', concrete: '#dedbd5' };
+  const FC = { wood: '#ead9bf', tile: '#dde3e6', tileGrey: '#c9cccd', tileBlue: '#97a6b7', tileBeige: '#ddd0b4', stone: '#d4d0c8', concrete: '#dedbd5' };
   const P = (x, y) => [(x - MB.x0) * ms, (y - MB.y0) * ms];
   function drawMap() {
     const r = mc.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
