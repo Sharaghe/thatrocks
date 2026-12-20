@@ -57,6 +57,14 @@
     g.fillStyle = 'rgba(0,0,0,.35)'; for (let i = 0; i < 2; i++) g.fillRect(i * s / 2 + s / 2 - 6, 0, 6, s);
   });
   roofTex.repeat.set(roofLen / 0.7, roofY / 1.2);
+  const tileGrey = tex(256, (g, s) => {      // 40er Bodenfliesen grau (Textur = 0,8 m)
+    g.fillStyle = '#7d8082'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { g.fillStyle = `hsl(200,3%,${60 + rnd() * 5}%)`; g.fillRect(i * s / 2 + 1, j * s / 2 + 1, s / 2 - 2, s / 2 - 2); }
+  }, 1 / 0.8);
+  const wtile = tex(256, (g, s) => {         // Wandfliesen weiß 25 x 33 cm (Textur = 0,5 x 0,66 m, UV in Weltkoordinaten)
+    g.fillStyle = '#c9cdcd'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { g.fillStyle = `hsl(60,8%,${94 + rnd() * 2}%)`; g.fillRect(i * s / 2 + 1, j * s / 2 + 1, s / 2 - 2, s / 2 - 2); }
+  }, 1);
 
   const lam = (o) => new T.MeshLambertMaterial(o);
   const M = {
@@ -69,7 +77,7 @@
     stair: lam({ color: 0xb8875a }), kgStair: lam({ color: 0xbab6ae }), rail: lam({ color: 0x4d535a }),
     grass: lam({ map: grass }), paving: lam({ map: paving }), metal: lam({ color: 0x8d949b }),
     trunk: lam({ color: 0x6b4f3a }), leaves: lam({ color: 0x4f7a3f }), leaves2: lam({ color: 0x6a8f45 }),
-    hatch: lam({ color: 0xd8d4cc }),
+    hatch: lam({ color: 0xd8d4cc }), tileGrey: lam({ map: tileGrey }), wtile: lam({ map: wtile }),
   };
   const colKey = (hex) => { const k = 'c' + hex.toString(16); if (!M[k]) M[k] = lam({ color: hex }); return k; };
 
@@ -268,15 +276,17 @@
   }
 
   // ---------- Möbel ----------
+  // Quader als Hindernis (Kapsel entlang der längeren Seite)
+  function blocker(x0, y0, x1, y1, z0, z1) {
+    const lx = x1 - x0 >= y1 - y0, r = (lx ? y1 - y0 : x1 - x0) / 2, xc = (x0 + x1) / 2, yc = (y0 + y1) / 2;
+    const h = Math.max(0, (lx ? x1 - x0 : y1 - y0) / 2 - r);
+    colliders.push(lx ? { ax: xc - h, ay: yc, bx: xc + h, by: yc, r, z0, z1 } : { ax: xc, ay: yc - h, bx: xc, by: yc + h, r, z0, z1 });
+  }
   for (const lvl of ['KG', 'EG', 'DG']) {
     const f = H.FL[lvl];
     for (const [x0, y0, x1, y1, z0, z1, c] of H.furn[lvl]) {
       add(lvl, colKey(c), box(x0, y0, x1, y1, f + z0, f + z1));
-      if (z1 - z0 > 0.35 && z0 < 0.5) {      // stehende Möbel blockieren
-        const lx = x1 - x0 >= y1 - y0, r = (lx ? y1 - y0 : x1 - x0) / 2, xc = (x0 + x1) / 2, yc = (y0 + y1) / 2;
-        const h = Math.max(0, (lx ? x1 - x0 : y1 - y0) / 2 - r);
-        colliders.push(lx ? { ax: xc - h, ay: yc, bx: xc + h, by: yc, r, z0: f + z0, z1: f + z1 } : { ax: xc, ay: yc - h, bx: xc, by: yc + h, r, z0: f + z0, z1: f + z1 });
-      }
+      if (z1 - z0 > 0.35 && z0 < 0.5) blocker(x0, y0, x1, y1, f + z0, f + z1); // stehende Möbel blockieren
     }
     for (const [x0, y0, x1, y1, h] of H.tables[lvl]) {
       add(lvl, colKey(0xc9a47a), box(x0, y0, x1, y1, f + h - 0.04, f + h));
@@ -284,6 +294,121 @@
     }
   }
   add('EG', colKey(0x9aa3a8), cyl(8.15, 10.25, 0, 1.65, 0.3, 20)); // WW-Speicher
+
+  // ---------- Bad EG (nach Fotos): Raum x 5.785–8.545, y 6.41–8.67 ----------
+  {
+    const B = (m, x0, y0, x1, y1, z0, z1) => { const g = box(x0, y0, x1, y1, z0, z1); add('EG', m, g); return g; };
+    // UV aus Weltkoordinaten, damit Fliesen über alle Flächen durchlaufen (su/sv = Texturbreite/-höhe in m)
+    function worldUV(g, su, sv) {
+      const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
+      for (let i = 0; i < p.count; i++) {
+        const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
+        const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+        if (ay >= ax && ay >= az) uv.setXY(i, x / su, z / su);
+        else if (ax >= az) uv.setXY(i, z / su, y / sv);
+        else uv.setXY(i, x / su, y / sv);
+      }
+      return g;
+    }
+    const T_ = (x0, y0, x1, y1, z0, z1) => add('EG', 'wtile', worldUV(box(x0, y0, x1, y1, z0, z1), 0.5, 0.66));
+    const wood = colKey(0xd8a466), woodD = colKey(0xc8924f), white = colKey(0xfbfbfa), chrome = colKey(0xc6ccd2);
+    const border = colKey(0x2f7f8c), mirror = colKey(0xaebfc8), satin = colKey(0xdde5e8);
+
+    // Wandfliesen bis zur Decke, Bordüre auf 1,42–1,50 m; Tür- und Fensteröffnung bleiben frei
+    const rects = (a0, a1, z0, z1, h) => {
+      if (!h) return [[a0, a1, z0, z1]];
+      const [h0, h1, hz0, hz1] = h;
+      return [[a0, h0, z0, z1], [h1, a1, z0, z1], [h0, h1, z0, Math.min(z1, hz0)], [h0, h1, Math.max(z0, hz1), z1]]
+        .filter(r => r[1] - r[0] > 0.003 && r[3] - r[2] > 0.003);
+    };
+    const faces = [ // [Wand längs x?, Lage der Wandfläche, Richtung in den Raum, von, bis, Öffnung]
+      [true, 6.41, 1, 5.785, 8.545, null], [true, 8.67, -1, 5.785, 8.545, null],
+      [false, 5.785, 1, 6.41, 8.67, [6.8, 7.685, 0, 2.01]], [false, 8.545, -1, 6.41, 8.67, [6.66, 7.92, 0.985, 2.37]],
+    ];
+    for (const [alongX, c, dir, a0, a1, hole] of faces) {
+      const put = (m, d, z0, z1) => {
+        for (const [s0, s1, q0, q1] of rects(a0, a1, z0, z1, hole)) {
+          const c1 = c + dir * d, lo = Math.min(c, c1), hi = Math.max(c, c1);
+          if (m === 'wtile') T_(alongX ? s0 : lo, alongX ? lo : s0, alongX ? s1 : hi, alongX ? hi : s1, q0, q1);
+          else B(m, alongX ? s0 : lo, alongX ? lo : s0, alongX ? s1 : hi, alongX ? hi : s1, q0, q1);
+        }
+      };
+      put('wtile', 0.006, 0, H.CEIL.EG);
+      put(border, 0.011, 1.42, 1.5);
+    }
+
+    // Westwand (y = 6.41), von der Tür zum Fenster: Unterschrank, Waschtisch, Spiegelschrank, Hochschrank, WC-Vorwand
+    const yw = 6.425;
+    B(wood, 5.8, yw, 6.15, 6.775, 0.06, 0.85); B(woodD, 5.82, yw, 6.13, 6.76, 0, 0.06);        // Unterschrank
+    B(chrome, 6.07, 6.775, 6.09, 6.79, 0.6, 0.75);
+    blocker(5.8, yw, 6.15, 6.775, 0, 0.85);
+    // Waschbecken (wandhängend), Mulde vertieft
+    B(white, 6.17, 6.44, 6.73, 6.89, 0.64, 0.7);
+    B(white, 6.2, 6.5, 6.7, 6.86, 0.7, 0.735);
+    B(white, 6.15, yw, 6.75, 6.52, 0.7, 0.865);
+    B(white, 6.15, 6.86, 6.75, 6.905, 0.66, 0.85);
+    B(white, 6.15, 6.52, 6.2, 6.86, 0.66, 0.85); B(white, 6.7, 6.52, 6.75, 6.86, 0.66, 0.85);
+    add('EG', chrome, cyl(6.45, 6.48, 0.865, 1.0, 0.018)); add('EG', chrome, beam([6.45, 6.47, 0.985], [6.45, 6.62, 0.985], 0.026, 0.022));
+    add('EG', chrome, beam([6.45, 6.46, 1.0], [6.45, 6.46, 1.06], 0.012, 0.012));
+    add('EG', chrome, cyl(6.45, 6.62, 0.36, 0.64, 0.022)); add('EG', chrome, beam([6.45, yw, 0.38], [6.45, 6.62, 0.38], 0.035, 0.035));
+    blocker(6.15, yw, 6.75, 6.905, 0.64, 0.87);
+    // Spiegelschrank mit Ablage
+    B(wood, 6.15, yw, 6.75, 6.58, 1.25, 1.95);
+    B(mirror, 6.18, 6.58, 6.72, 6.586, 1.29, 1.91);
+    B(wood, 6.12, yw, 6.78, 6.61, 1.2, 1.225);
+    B(colKey(0x7fa8c4), 6.25, 6.48, 6.29, 6.52, 1.225, 1.33); B(white, 6.55, 6.47, 6.61, 6.53, 1.225, 1.3); // Kleinkram
+    // Hochschrank: unten Tür + Schublade, Mitte offene Fächer, oben Satinglas-Tür
+    B(wood, 6.8, yw, 7.25, 6.775, 0, 0.95);
+    B(wood, 6.81, 6.775, 7.24, 6.785, 0.1, 0.73); B(wood, 6.81, 6.775, 7.24, 6.785, 0.76, 0.93);
+    B(chrome, 7.19, 6.785, 7.205, 6.8, 0.5, 0.66); B(chrome, 6.97, 6.785, 7.08, 6.8, 0.84, 0.855);
+    B(wood, 6.8, yw, 7.25, 6.445, 0.95, 1.45); B(wood, 6.8, yw, 6.82, 6.775, 0.95, 1.45); B(wood, 7.23, yw, 7.25, 6.775, 0.95, 1.45);
+    B(wood, 6.82, 6.445, 7.23, 6.775, 1.19, 1.21);
+    B(colKey(0xe9e6df), 6.85, 6.47, 7.2, 6.75, 0.95, 1.06); B(colKey(0x6f93b5), 6.86, 6.48, 7.05, 6.74, 1.21, 1.3); // Handtücher
+    B(wood, 6.8, yw, 7.25, 6.775, 1.45, 2.05);
+    B(satin, 6.85, 6.775, 7.2, 6.781, 1.5, 2.0);
+    B(chrome, 6.83, 6.781, 6.845, 6.796, 1.55, 1.7);
+    blocker(6.8, yw, 7.25, 6.775, 0, 2.05);
+    // WC-Vorwand (gefliest) mit Drückerplatte, wandhängendes WC mit hochgeklapptem Deckel
+    T_(7.25, 6.416, 8.539, 6.64, 0, 1.12);
+    B(white, 7.84, 6.64, 8.06, 6.648, 0.97, 1.11); B(colKey(0xdadde0), 7.87, 6.648, 7.95, 6.651, 1.0, 1.08); B(colKey(0xdadde0), 7.95, 6.648, 8.03, 6.651, 1.0, 1.08);
+    B(white, 7.78, 6.64, 8.12, 6.86, 0.22, 0.42);
+    { const g = new T.CylinderGeometry(0.18, 0.15, 0.2, 24); g.scale(1, 1, 1.5); g.translate(7.95, 0.32, 6.93); add('EG', white, g); }
+    { const g = new T.CylinderGeometry(0.185, 0.185, 0.025, 24); g.scale(1, 1, 1.47); g.translate(7.95, 0.4325, 6.9); add('EG', white, g); }
+    B(white, 7.79, 6.655, 8.11, 6.69, 0.445, 0.88);
+    blocker(7.78, 6.64, 8.12, 7.2, 0.22, 0.45);
+    // Heizkörper unter dem Fenster (Nordwand)
+    B(white, 8.47, 7.05, 8.525, 7.75, 0.12, 0.72);
+    for (let y = 7.07; y < 7.74; y += 0.05) B(white, 8.44, y, 8.47, y + 0.025, 0.14, 0.7);
+    for (const y of [7.08, 7.72]) add('EG', chrome, cyl(8.49, y, 0, 0.14, 0.012));
+    blocker(8.44, 7.05, 8.539, 7.75, 0.12, 0.72);
+    // Dusche in der Ecke Tür-/Ostwand: flache Wanne, Glas mit weißen Profilen, Brausestange
+    const zt = 0.1;
+    B(white, 5.791, 7.77, 6.7, 8.664, 0, zt); add('EG', chrome, cyl(6.25, 8.22, zt, zt + 0.003, 0.05, 16));
+    for (const [x0, y0, x1, y1] of [[5.791, 7.755, 5.82, 7.785], [6.685, 7.755, 6.715, 7.785], [6.685, 8.635, 6.715, 8.664]]) B(white, x0, y0, x1, y1, zt, 2.0);
+    for (const [z0, z1] of [[zt, zt + 0.03], [1.97, 2.0]]) { B(white, 5.791, 7.755, 6.715, 7.785, z0, z1); B(white, 6.685, 7.755, 6.715, 8.664, z0, z1); }
+    B('glass', 5.82, 7.766, 6.685, 7.774, zt + 0.03, 1.97); B('glass', 6.696, 7.785, 6.704, 8.635, zt + 0.03, 1.97);
+    B(chrome, 6.67, 7.785, 6.685, 7.9, 0.95, 1.1);
+    colliders.push({ ax: 5.785, ay: 7.77, bx: 6.7, by: 7.77, r: 0.03, z0: 0, z1: 2 }, { ax: 6.7, ay: 7.77, bx: 6.7, by: 8.67, r: 0.03, z0: 0, z1: 2 });
+    add('EG', chrome, cyl(5.82, 8.25, 1.0, 2.0, 0.013));
+    for (const z of [1.0, 2.0]) add('EG', chrome, beam([5.791, 8.25, z], [5.82, 8.25, z], 0.02, 0.02));
+    { const g = new T.CylinderGeometry(0.06, 0.06, 0.02, 20); g.rotateZ(Math.PI / 2 - 0.4); g.translate(5.86, 1.85, 8.25); add('EG', chrome, g); }
+    add('EG', chrome, beam([5.82, 8.25, 1.82], [5.86, 8.25, 1.85], 0.02, 0.02));
+    B(chrome, 5.791, 8.16, 5.84, 8.34, 1.04, 1.1); add('EG', chrome, beam([5.84, 8.25, 1.07], [5.88, 8.25, 1.07], 0.02, 0.02));
+    // Badewanne an der Ostwand mit gefliester Schürze, Armatur an der Wand
+    T_(6.785, 7.92, 8.539, 7.96, 0, 0.56); T_(6.785, 7.96, 6.825, 8.664, 0, 0.56);
+    B(white, 6.785, 7.92, 8.539, 8.03, 0.56, 0.6); B(white, 6.785, 8.56, 8.539, 8.664, 0.15, 0.6);
+    B(white, 6.785, 8.03, 6.9, 8.56, 0.15, 0.6); B(white, 8.43, 8.03, 8.539, 8.56, 0.15, 0.6);
+    B(white, 6.825, 7.96, 8.539, 8.03, 0.15, 0.56);
+    B(white, 6.9, 8.03, 8.43, 8.56, 0.12, 0.15);
+    add('EG', chrome, cyl(7.9, 8.29, 0.149, 0.152, 0.03, 12));
+    B(chrome, 7.82, 8.61, 7.98, 8.664, 0.74, 0.8); add('EG', chrome, beam([7.9, 8.61, 0.73], [7.9, 8.5, 0.72], 0.03, 0.025));
+    add('EG', chrome, beam([7.86, 8.62, 0.8], [7.86, 8.62, 0.85], 0.015, 0.015)); add('EG', chrome, beam([7.94, 8.62, 0.8], [7.94, 8.62, 0.85], 0.015, 0.015));
+    blocker(6.785, 7.92, 8.545, 8.67, 0, 0.6);
+    // Tür (weiß), 90° in den Raum geöffnet, Band an der östlichen Zarge
+    B(white, 5.8, 7.595, 6.66, 7.635, 0.01, 1.99);
+    for (const y of [7.58, 7.635]) B(chrome, 6.52, y, 6.64, y + 0.015, 1.04, 1.06);
+    colliders.push({ ax: 5.8, ay: 7.615, bx: 6.66, by: 7.615, r: 0.03, z0: 0, z1: 2 });
+  }
 
   // ---------- Zusammenführen ----------
   function merge(list) {
