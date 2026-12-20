@@ -13,24 +13,43 @@
   function tex(size, draw, rep = 1) {
     const c = document.createElement('canvas'); c.width = c.height = size;
     const g = c.getContext('2d'); draw(g, size);
-    const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rep, rep); t.anisotropy = 4;
+    const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rep, rep); t.anisotropy = 8; t.encoding = T.sRGBEncoding;
     return t;
   }
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const wood = tex(512, (g, s) => {          // 1 m Dielen
-    const n = 6, w = s / n;
+  const wood = tex(1024, (g, s) => {         // Eichendielen 20 cm breit, 1,6 m Textur (1,56 mm je Pixel)
+    const n = 8, w = s / n;
     for (let i = 0; i < n; i++) {
-      const l = 70 + rnd() * 10; g.fillStyle = `hsl(32,42%,${l}%)`; g.fillRect(i * w, 0, w, s);
-      g.strokeStyle = 'rgba(120,80,40,.12)';
-      for (let k = 0; k < 7; k++) { g.beginPath(); const x = i * w + rnd() * w; g.moveTo(x, 0); g.bezierCurveTo(x + 6, s * .3, x - 6, s * .6, x + 3, s); g.stroke(); }
-      g.fillStyle = 'rgba(80,50,25,.35)'; g.fillRect(i * w, 0, 2, s);
-      const cut = rnd() * s; g.fillRect(i * w, cut, w, 2);
+      let y = -rnd() * s * 0.8;
+      while (y < s) {
+        const len = s * (0.55 + rnd() * 0.45), h = 31 + rnd() * 3, sat = 40 + rnd() * 7, l = 60 + rnd() * 7;
+        g.fillStyle = `hsl(${h},${sat}%,${l}%)`; g.fillRect(i * w, y, w, len);
+        for (let k = 0; k < 26; k++) {                 // Maserung: feine, leicht gewellte Längslinien
+          const x0 = i * w + rnd() * w, a = 1 + rnd() * 3, f = 0.004 + rnd() * 0.01, ph = rnd() * 6;
+          g.strokeStyle = `hsla(${h - 4},${sat + 10}%,${l - 14 - rnd() * 14}%,${0.12 + rnd() * 0.2})`; g.lineWidth = 0.6 + rnd() * 1.6;
+          g.beginPath(); for (let t = 0; t <= len; t += 12) { const x = x0 + Math.sin(t * f + ph) * a; t ? g.lineTo(x, y + t) : g.moveTo(x, y + t); } g.stroke();
+        }
+        if (rnd() < 0.35) { const kx = i * w + w * (0.2 + rnd() * 0.6), ky = y + rnd() * len; g.fillStyle = `hsla(${h - 6},50%,${l - 28}%,.55)`; g.beginPath(); g.ellipse(kx, ky, 2 + rnd() * 3, 5 + rnd() * 6, 0, 0, 7); g.fill(); }
+        g.fillStyle = 'rgba(60,38,18,.55)'; g.fillRect(i * w, y, w, 2);   // Stirnfuge
+        y += len;
+      }
+      g.fillStyle = 'rgba(60,38,18,.5)'; g.fillRect(i * w, 0, 2, s);       // Längsfuge
+      const gr = g.createLinearGradient(i * w, 0, i * w + w, 0); gr.addColorStop(0, 'rgba(255,255,255,.05)'); gr.addColorStop(1, 'rgba(0,0,0,.05)');
+      g.fillStyle = gr; g.fillRect(i * w, 0, w, s);
     }
-  }, 1);
-  const tile = tex(256, (g, s) => {          // 30er Fliesen (Textur = 0,6 m)
-    g.fillStyle = '#d9dcdc'; g.fillRect(0, 0, s, s); g.fillStyle = '#e8eaea';
-    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) g.fillRect(i * s / 2 + 2, j * s / 2 + 2, s / 2 - 4, s / 2 - 4);
-  }, 1 / 0.6);
+  }, 1 / 1.6);
+  // n x n Fliesen je Textur: Fuge, leichte Fase (oben/links hell, unten/rechts dunkel), Sprenkel
+  const tiles = (n, hue, sat, l0, dl, grout, gp = 3) => (g, s) => {
+    g.fillStyle = grout; g.fillRect(0, 0, s, s); const w = s / n;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const x = i * w + gp / 2, y = j * w + gp / 2, q = w - gp, l = l0 + rnd() * dl;
+      g.fillStyle = `hsl(${hue},${sat}%,${l}%)`; g.fillRect(x, y, q, q);
+      for (let k = 0; k < 140; k++) { g.fillStyle = `hsla(${hue},${sat}%,${l + (rnd() - 0.5) * 8}%,.35)`; g.fillRect(x + rnd() * q, y + rnd() * q, 1 + rnd() * 3, 1 + rnd() * 3); }
+      g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(x, y, q, 2); g.fillRect(x, y, 2, q);
+      g.fillStyle = 'rgba(0,0,0,.10)'; g.fillRect(x, y + q - 2, q, 2); g.fillRect(x + q - 2, y, 2, q);
+    }
+  };
+  const tile = tex(512, tiles(2, 180, 4, 89, 3, '#c9cccc'), 1 / 0.6);   // 30er Fliesen (Textur = 0,6 m)
   const stone = tex(256, (g, s) => {         // 60er Naturstein (Textur = 1,2 m)
     g.fillStyle = '#8f8a82'; g.fillRect(0, 0, s, s);
     for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { g.fillStyle = `hsl(35,7%,${58 + rnd() * 8}%)`; g.fillRect(i * s / 2 + 2, j * s / 2 + 2, s / 2 - 4, s / 2 - 4); }
@@ -39,9 +58,10 @@
     g.fillStyle = '#b4b1ab'; g.fillRect(0, 0, s, s);
     for (let i = 0; i < 1800; i++) { g.fillStyle = `rgba(${rnd() < .5 ? 0 : 255},${rnd() < .5 ? 0 : 255},${rnd() < .5 ? 0 : 255},.04)`; g.fillRect(rnd() * s, rnd() * s, 3, 3); }
   }, 1 / 2);
-  const grass = tex(256, (g, s) => {
-    g.fillStyle = '#6f8f4e'; g.fillRect(0, 0, s, s);
-    for (let i = 0; i < 4000; i++) { g.fillStyle = `hsla(${80 + rnd() * 30},40%,${30 + rnd() * 25}%,.5)`; g.fillRect(rnd() * s, rnd() * s, 1.5, 4); }
+  const grass = tex(512, (g, s) => {
+    g.fillStyle = '#5f8040'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 40; i++) { g.fillStyle = `hsla(${78 + rnd() * 20},35%,${28 + rnd() * 14}%,.25)`; g.beginPath(); g.arc(rnd() * s, rnd() * s, 20 + rnd() * 60, 0, 7); g.fill(); }
+    for (let i = 0; i < 16000; i++) { g.fillStyle = `hsla(${72 + rnd() * 34},${35 + rnd() * 20}%,${24 + rnd() * 30}%,.55)`; const x = rnd() * s, y = rnd() * s; g.fillRect(x, y, 1, 3 + rnd() * 4); }
   }, 1);
   const paving = tex(256, (g, s) => {
     g.fillStyle = '#9c968c'; g.fillRect(0, 0, s, s);
@@ -57,21 +77,20 @@
     g.fillStyle = 'rgba(0,0,0,.35)'; for (let i = 0; i < 2; i++) g.fillRect(i * s / 2 + s / 2 - 6, 0, 6, s);
   });
   roofTex.repeat.set(roofLen / 0.7, roofY / 1.2);
-  const tileGrey = tex(256, (g, s) => {      // 40er Bodenfliesen grau (Textur = 0,8 m)
-    g.fillStyle = '#7d8082'; g.fillRect(0, 0, s, s);
-    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { g.fillStyle = `hsl(200,3%,${60 + rnd() * 5}%)`; g.fillRect(i * s / 2 + 1, j * s / 2 + 1, s / 2 - 2, s / 2 - 2); }
-  }, 1 / 0.8);
-  const wtile = tex(256, (g, s) => {         // Wandfliesen weiß 25 x 33 cm (Textur = 0,5 x 0,66 m, UV in Weltkoordinaten)
-    g.fillStyle = '#c9cdcd'; g.fillRect(0, 0, s, s);
-    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { g.fillStyle = `hsl(60,8%,${94 + rnd() * 2}%)`; g.fillRect(i * s / 2 + 1, j * s / 2 + 1, s / 2 - 2, s / 2 - 2); }
-  }, 1);
-  const sq = (hue, sat, l0, dl, grout) => (g, s) => {   // 2 x 2 Fliesen je Textur
-    g.fillStyle = grout; g.fillRect(0, 0, s, s);
-    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { g.fillStyle = `hsl(${hue},${sat}%,${l0 + rnd() * dl}%)`; g.fillRect(i * s / 2 + 1, j * s / 2 + 1, s / 2 - 2, s / 2 - 2); }
-  };
-  const tileBlue = tex(256, sq(214, 24, 56, 6, '#b9c2cc'), 1 / 0.6);    // 30er Bodenfliesen blaugrau (Bad DG)
-  const tileBeige = tex(256, sq(38, 32, 76, 5, '#cbbfa8'), 1 / 0.66);   // 33er Bodenfliesen beige (Flur DG)
-  const wtile30 = tex(256, sq(60, 6, 94, 2, '#cfd2d2'), 1);             // Wandfliesen weiß 30 x 30 (UV in Weltkoordinaten, 0,6 m)
+  const tileGrey = tex(512, tiles(2, 200, 3, 58, 6, '#6f7274'), 1 / 0.8);  // 40er Bodenfliesen grau (Textur = 0,8 m)
+  const wtile = tex(512, tiles(2, 60, 8, 93, 3, '#bfc3c3', 4), 1);       // Wandfliesen weiß 25 x 33 cm (Textur = 0,5 x 0,66 m, UV in Weltkoordinaten)
+  const tileBlue = tex(512, tiles(2, 214, 24, 54, 7, '#aab4bf'), 1 / 0.6);    // 30er Bodenfliesen blaugrau (Bad DG)
+  const tileBeige = tex(512, tiles(2, 38, 32, 74, 6, '#bfb299'), 1 / 0.66);   // 33er Bodenfliesen beige (Flur DG)
+  const wtile30 = tex(512, tiles(2, 60, 6, 93, 2, '#c3c6c6', 4), 1);         // Wandfliesen weiß 30 x 30 (UV in Weltkoordinaten, 0,6 m)
+  const foliage = tex(256, (g, s) => {                                        // Blattwerk: viele kleine Blätter, hell/dunkel
+    g.fillStyle = '#7f8f72'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 2600; i++) { const v = rnd(); g.fillStyle = `hsl(${80 + rnd() * 30},${30 + rnd() * 25}%,${35 + v * 50}%)`;
+      g.beginPath(); g.ellipse(rnd() * s, rnd() * s, 2 + rnd() * 3, 1 + rnd() * 2, rnd() * 3, 0, 7); g.fill(); }
+  }, 3);
+  const plaster = tex(512, (g, s) => {                                        // Putz/Raufaser: sehr feines Rauschen (Textur = 1,2 m)
+    g.fillStyle = '#f2f2f2'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 9000; i++) { const v = 228 + rnd() * 27 | 0; g.fillStyle = `rgba(${v},${v},${v},.5)`; g.fillRect(rnd() * s, rnd() * s, 1 + rnd() * 2.5, 1 + rnd() * 2.5); }
+  }, 1 / 1.2);
   const fish = tex(256, (g, s) => {                                     // Bordüre mit Fischen (UV: 0,6 m x 0,08 m, daher Pixel 2,3 mm breit, 0,3 mm hoch)
     g.fillStyle = '#2f7896'; g.fillRect(0, 0, s, s);
     g.fillStyle = '#a9cfd9'; g.fillRect(0, 0, s, 22); g.fillRect(0, s - 22, s, 22);
@@ -86,22 +105,41 @@
     g.fillStyle = '#e6e5e1'; g.fillRect(s * 0.18, 0, s * 0.05, s); g.fillRect(s * 0.94, 0, s * 0.03, s);
   }, 1);
 
-  const lam = (o) => new T.MeshLambertMaterial(o);
-  const M = {
-    facade: lam({ color: 0xf0ece4 }), wall: lam({ color: 0xf6f4ef }), kg: lam({ color: 0xcfccc5 }),
-    slab: lam({ color: 0xf3f1ec }), plinth: lam({ color: 0x8e8b85 }),
-    wood: lam({ map: wood }), tile: lam({ map: tile }), stone: lam({ map: stone }), concrete: lam({ map: concrete }),
-    roof: lam({ map: roofTex }), timber: lam({ color: 0x6e4a33 }), frame: lam({ color: 0xfbfbfa }),
-    glass: lam({ color: 0x9fcbe0, transparent: true, opacity: 0.22, depthWrite: false, side: T.DoubleSide }),
-    frost: lam({ color: 0xeef3f4, transparent: true, opacity: 0.85, side: T.DoubleSide }),
-    rail: lam({ color: 0x4d535a }),
-    grass: lam({ map: grass }), paving: lam({ map: paving }), metal: lam({ color: 0x8d949b }),
-    trunk: lam({ color: 0x6b4f3a }), leaves: lam({ color: 0x4f7a3f }), leaves2: lam({ color: 0x6a8f45 }),
-    hatch: lam({ color: 0xd8d4cc }), tileGrey: lam({ map: tileGrey }), wtile: lam({ map: wtile }),
-    tileBlue: lam({ map: tileBlue }), tileBeige: lam({ map: tileBeige }), wtile30: lam({ map: wtile30 }), fish: lam({ map: fish }), stripe: lam({ map: stripe }),
-    tread: lam({ color: 0xd6a26a }), pad: lam({ color: 0x4e3f35 }), railW: lam({ color: 0xeeede8 }), hand: lam({ color: 0xc98f55 }), beech: lam({ color: 0xcb935c }),
+  // Physikalisch basierte Materialien (Rauheit r, Metall m); Farben in sRGB angegeben, intern linear
+  const std = (o, r = 0.8, m = 0, x = {}) => {
+    const mat = new T.MeshStandardMaterial({ roughness: r, metalness: m, ...o, ...x });
+    if (o.color !== undefined) mat.color.convertSRGBToLinear();
+    return mat;
   };
-  const colKey = (hex) => { const k = 'c' + hex.toString(16); if (!M[k]) M[k] = lam({ color: hex }); return k; };
+  const bump = (t, sc) => ({ bumpMap: t, bumpScale: sc });
+  const M = {
+    facade: std({ color: 0xf0ece4, map: plaster }, 0.95, 0, bump(plaster, 0.004)), wall: std({ color: 0xf6f4ef, map: plaster }, 0.93, 0, bump(plaster, 0.0015)),
+    kg: std({ color: 0xcfccc5, map: plaster }, 0.95, 0, bump(plaster, 0.003)),
+    slab: std({ color: 0xf3f1ec, map: plaster }, 0.93, 0, bump(plaster, 0.0012)), plinth: std({ color: 0x8e8b85 }, 0.9),
+    wood: std({ map: wood }, 0.42, 0, bump(wood, 0.0035)), tile: std({ map: tile }, 0.22, 0, bump(tile, 0.004)),
+    stone: std({ map: stone }, 0.45), concrete: std({ map: concrete }, 0.9),
+    roof: std({ map: roofTex }, 0.62, 0, bump(roofTex, 0.02)), timber: std({ color: 0x6e4a33 }, 0.75), frame: std({ color: 0xfbfbfa }, 0.35),
+    glass: std({ color: 0xc4dbe4, transparent: true, opacity: 0.2, depthWrite: false, side: T.DoubleSide }, 0.03, 0, { envMapIntensity: 2.2 }),
+    frost: std({ color: 0xeef3f4, transparent: true, opacity: 0.86, side: T.DoubleSide }, 0.5),
+    rail: std({ color: 0x4d535a }, 0.5, 0.3),
+    grass: std({ map: grass }, 1.0), paving: std({ map: paving }, 0.85), metal: std({ color: 0x8d949b }, 0.35, 0.85),
+    trunk: std({ color: 0x6b4f3a }, 0.95), leaves: std({ color: 0x4f7a3f, map: foliage }, 0.85, 0, bump(foliage, 0.003)), leaves2: std({ color: 0x6a8f45, map: foliage }, 0.85, 0, bump(foliage, 0.003)),
+    leaves3: std({ color: 0x3f6534, map: foliage }, 0.9, 0, bump(foliage, 0.003)),
+    hatch: std({ color: 0xd8d4cc }, 0.8), tileGrey: std({ map: tileGrey }, 0.3, 0, bump(tileGrey, 0.004)), wtile: std({ map: wtile }, 0.18, 0, bump(wtile, 0.003)),
+    tileBlue: std({ map: tileBlue }, 0.3, 0, bump(tileBlue, 0.004)), tileBeige: std({ map: tileBeige }, 0.28, 0, bump(tileBeige, 0.004)),
+    wtile30: std({ map: wtile30 }, 0.18, 0, bump(wtile30, 0.003)), fish: std({ map: fish }, 0.25), stripe: std({ map: stripe }, 0.85),
+    tread: std({ color: 0xd6a26a }, 0.45), pad: std({ color: 0x4e3f35 }, 0.9), railW: std({ color: 0xeeede8 }, 0.35, 0.1), hand: std({ color: 0xc98f55 }, 0.4), beech: std({ color: 0xcb935c }, 0.5),
+  };
+  // Außenmaterialien (bekommen im Rundgang das volle Himmelslicht, Innenräume etwas weniger)
+  for (const k of ['plinth', 'roof', 'timber', 'grass', 'paving', 'metal', 'trunk', 'leaves', 'leaves2', 'leaves3', 'rail', 'stone', 'glass']) M[k].userData.ext = true;
+  // Sonderfälle der Einzelfarben: Chrom/Metall, Bildschirme, Spiegel, Keramik
+  const GLOSS = {
+    0xc6ccd2: [0.16, 1], 0xbfc3c6: [0.2, 1], 0xb9bec4: [0.25, 0.9], 0x8d949b: [0.3, 0.85], 0x9aa3a8: [0.35, 0.7],
+    0x223344: [0.12, 0], 0x2c3a4a: [0.12, 0], 0x1e1f22: [0.35, 0], 0x1d1e20: [0.4, 0],
+    0xaebfc8: [0.05, 0.9], 0xb9c7ce: [0.05, 0.9], 0xdde5e8: [0.15, 0.3],
+    0xfbfbfa: [0.18, 0], 0xeef1f2: [0.12, 0], 0xdfe4e6: [0.12, 0], 0xe8ecee: [0.12, 0], 0xf4f4f2: [0.2, 0],
+  };
+  const colKey = (hex) => { const k = 'c' + hex.toString(16); if (!M[k]) { const [r, m] = GLOSS[hex] || [0.72, 0]; M[k] = std({ color: hex }, r, m); } return k; };
 
   // ---------- Hilfsfunktionen ----------
   const shape = (pts) => { const s = new T.Shape(); pts.forEach((p, i) => i ? s.lineTo(p[0], -p[1]) : s.moveTo(p[0], -p[1])); return s; };
@@ -329,11 +367,19 @@
   add('AU', 'paving', box(9.2, -9.0, 13.4, 3.4, -1.47, -1.44));
   // Bäume
   const trees = [[-9, -7, 1], [-11, 9, 1.2], [16, 15, 1], [15, -7, 1.1], [3, 19, 0.9], [-4, -13, 1.2], [-14, 1, 0.8], [20, 4, 1.3], [-7, 17, 1]];
+  const nz = (x, y, z) => Math.sin(x * 2.1 + Math.sin(y * 1.7)) * Math.cos(z * 1.9 + x * 0.6) + 0.5 * Math.sin(y * 3.3 + z * 2.7); // glatte Pseudo-Störung
   for (const [x, y, s] of trees) {
-    const z = gh(x);
-    add('AU', 'trunk', cyl(x, y, z, z + 2.2 * s, 0.14 * s, 8));
-    const g = new T.IcosahedronGeometry(1.6 * s, 1); g.translate(x, z + 3.2 * s, y); add('AU', s > 1 ? 'leaves' : 'leaves2', g);
-    const g2 = new T.IcosahedronGeometry(1.1 * s, 1); g2.translate(x + 0.6 * s, z + 4.2 * s, y - 0.3 * s); add('AU', s > 1 ? 'leaves' : 'leaves2', g2);
+    const z = gh(x), top = z + 2.6 * s;
+    { const g = new T.CylinderGeometry(0.09 * s, 0.17 * s, 2.6 * s + 0.2, 10); g.translate(x, z - 0.1 + 1.3 * s + 0.1, y); add('AU', 'trunk', g); }
+    for (let k = 0; k < 4; k++) { const a = k * 1.7 + x; add('AU', 'trunk', tube([x, y, top - 0.6 * s], [x + Math.cos(a) * 0.9 * s, y + Math.sin(a) * 0.9 * s, top + 0.7 * s], 0.05 * s, 6)); }
+    for (let k = 0; k < 16; k++) {
+      const a = k * 2.399 + x * 0.7, r = (0.15 + 0.85 * ((k * 0.618) % 1)) * 1.1 * s, h = top + 1.0 * s + ((k * 0.381) % 1 - 0.45) * 1.7 * s;
+      const cx = x + Math.cos(a) * r, cy = y + Math.sin(a) * r, rad = (0.7 + 0.3 * ((k * 0.73) % 1)) * 1.2 * s;
+      const g = new T.SphereGeometry(rad, 14, 10), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { const vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i), f = 1 + 0.18 * nz(vx * 2 / s + cx, vy * 2 / s + h, vz * 2 / s + cy); p.setXYZ(i, vx * f, vy * f * 0.85, vz * f); }
+      g.computeVertexNormals(); g.translate(cx, h, cy);
+      add('AU', ['leaves', 'leaves2', 'leaves3'][(((k + Math.round(x)) % 3) + 3) % 3], g);
+    }
   }
 
   // ---------- Möbel ----------
@@ -1008,7 +1054,8 @@
     g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.roundRect ? g.roundRect(8, 8, 496, 144, 28) : g.rect(8, 8, 496, 144); g.fill();
     g.fillStyle = '#16181d'; g.textAlign = 'center'; g.font = '600 64px Barlow, system-ui, sans-serif'; g.fillText(r.n, 256, 80);
     g.fillStyle = '#5a5f66'; g.font = '500 40px Barlow, system-ui, sans-serif'; g.fillText(r.a ? r.a.toFixed(2).replace('.', ',') + ' m²' : '', 256, 130);
-    const sp = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), depthTest: false, transparent: true }));
+    const lt = new T.CanvasTexture(c); lt.encoding = T.sRGBEncoding;
+    const sp = new T.Sprite(new T.SpriteMaterial({ map: lt, depthTest: false, transparent: true, toneMapped: false }));
     let cx = 0, cy = 0; r.p.forEach(p => { cx += p[0]; cy += p[1]; }); cx /= r.p.length; cy /= r.p.length;
     sp.position.set(cx, H.FL[r.lvl] + 1.3, cy); sp.scale.set(2.5, 0.78, 1); sp.renderOrder = 10; sp.userData.lvl = r.lvl;
     labels.add(sp);
