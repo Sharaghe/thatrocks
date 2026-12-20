@@ -140,11 +140,11 @@
       if (zb > z0 + 0.005) piece(s0, s1, z0, zb);
       piece(s0, s1, zt, 'top');
       cur = s1;
-      const door = o[4] === 'd' || o[4] === 'x';
+      const door = o[4] === 'd' || o[4] === 'x' || o[4] === 'o';
       if (door) { solids.push([solidFrom, s0]); solidFrom = s1; }
       if (o[4] === 'w' || o[4] === 'f') mapWin[w.lvl]?.push([at(s0, 0), at(s1, 0)]);
-      // Rahmen, Sprossen, Glas
-      if (door) {
+      // Rahmen, Sprossen, Glas (Durchbruch 'o': nichts)
+      if (o[4] === 'o') { /* offener Durchgang */ } else if (door) {
         const d = t / 2 + 0.015;
         wb(s0, s0 + 0.05, zb, zt, -d, d, 'frame'); wb(s1 - 0.05, s1, zb, zt, -d, d, 'frame'); wb(s0, s1, zt - 0.05, zt, -d, d, 'frame');
         if (o[4] === 'x') walk(w.lvl, wb(s0, s1, zb - 0.02, zb + 0.012, -d - 0.01, d + 0.01, 'stone')); // Schwelle
@@ -295,21 +295,42 @@
   }
   add('EG', colKey(0x9aa3a8), cyl(8.15, 10.25, 0, 1.65, 0.3, 20)); // WW-Speicher
 
+  // ---------- Detaillierte Einrichtung nach Fotos (EG) ----------
+  const B = (m, x0, y0, x1, y1, z0, z1) => { const g = box(x0, y0, x1, y1, z0, z1); add('EG', m, g); return g; };
+  const Cy = (m, x, y, z0, z1, r, seg = 14) => add('EG', m, cyl(x, y, z0, z1, r, seg));
+  // UV aus Weltkoordinaten, damit Fliesen über alle Flächen durchlaufen (su/sv = Texturbreite/-höhe in m)
+  function worldUV(g, su, sv) {
+    const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) {
+      const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      if (ay >= ax && ay >= az) uv.setXY(i, x / su, z / su);
+      else if (ax >= az) uv.setXY(i, z / su, y / sv);
+      else uv.setXY(i, x / su, y / sv);
+    }
+    return g;
+  }
+  // Topfpflanze: Topf (Radius pr, Höhe ph) ab Höhe z, Blattwerk (Radius lr, Höhe lh)
+  function plant(x, y, z, pr, ph, lr, lh, pot = 0xdcd6cc, leaf = 'leaves2') {
+    const g = new T.CylinderGeometry(pr, pr * 0.8, ph, 14); g.translate(x, z + ph / 2, y); add('EG', colKey(pot), g);
+    for (let i = 0; i < 3; i++) {
+      const a = i * 2.1 + x * 5 + y * 3, r = i ? lr * 0.4 : 0, s = i ? 0.7 : 1;
+      const f = new T.IcosahedronGeometry(lr * s, 1); f.scale(1, lh / (2 * lr), 1);
+      f.translate(x + Math.cos(a) * r, z + ph + lh * s * 0.5 + i * lh * 0.12, y + Math.sin(a) * r); add('EG', leaf, f);
+    }
+  }
+  // Palme: Stamm und überhängende Wedel
+  function palm(x, y, z, h) {
+    Cy('trunk', x, y, z, z + h, 0.04, 8);
+    for (let i = 0; i < 9; i++) {
+      const a = i * 0.7 + 0.3, c = Math.cos(a), s = Math.sin(a), l = 0.45 + (i % 3) * 0.08;
+      add('EG', 'leaves', beam([x, y, z + h], [x + c * l * 0.6, y + s * l * 0.6, z + h + 0.28], 0.1, 0.012));
+      add('EG', 'leaves', beam([x + c * l * 0.6, y + s * l * 0.6, z + h + 0.28], [x + c * l, y + s * l, z + h + 0.12], 0.09, 0.012));
+    }
+  }
+
   // ---------- Bad EG (nach Fotos): Raum x 5.785–8.545, y 6.41–8.67 ----------
   {
-    const B = (m, x0, y0, x1, y1, z0, z1) => { const g = box(x0, y0, x1, y1, z0, z1); add('EG', m, g); return g; };
-    // UV aus Weltkoordinaten, damit Fliesen über alle Flächen durchlaufen (su/sv = Texturbreite/-höhe in m)
-    function worldUV(g, su, sv) {
-      const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
-      for (let i = 0; i < p.count; i++) {
-        const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
-        const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-        if (ay >= ax && ay >= az) uv.setXY(i, x / su, z / su);
-        else if (ax >= az) uv.setXY(i, z / su, y / sv);
-        else uv.setXY(i, x / su, y / sv);
-      }
-      return g;
-    }
     const T_ = (x0, y0, x1, y1, z0, z1) => add('EG', 'wtile', worldUV(box(x0, y0, x1, y1, z0, z1), 0.5, 0.66));
     const wood = colKey(0xd8a466), woodD = colKey(0xc8924f), white = colKey(0xfbfbfa), chrome = colKey(0xc6ccd2);
     const border = colKey(0x2f7f8c), mirror = colKey(0xaebfc8), satin = colKey(0xdde5e8);
@@ -408,6 +429,203 @@
     B(white, 5.8, 7.595, 6.66, 7.635, 0.01, 1.99);
     for (const y of [7.58, 7.635]) B(chrome, 6.52, y, 6.64, y + 0.015, 1.04, 1.06);
     colliders.push({ ax: 5.8, ay: 7.615, bx: 6.66, by: 7.615, r: 0.03, z0: 0, z1: 2 });
+  }
+
+  // ---------- Küche EG (nach Fotos): x 5.41–8.545, y 0.285–3.545, offen zum Wohnen ----------
+  {
+    const front = colKey(0xc3c6c2), body = colKey(0xb4b7b3), light = colKey(0xd3d5d2), top = colKey(0xc9a77c);
+    const plinth = colKey(0x7b7e7a), steel = colKey(0xb2b6b9), black = colKey(0x1c1d1f), dark = colKey(0x3a3d40), bar = colKey(0x9ea3a7);
+    // Unterschränke an der Fensterwand (Nord), Fronten nach Süden, Griffleisten oben
+    B(plinth, 8.0, 0.285, 8.545, 2.945, 0, 0.1);
+    B(body, 7.965, 0.285, 8.545, 2.645, 0.1, 0.86);
+    for (const [y0, y1, zs] of [[0.285, 0.885, [0.1, 0.86]], [0.885, 1.485, [0.1, 0.86]], [1.485, 2.085, [0.1, 0.86]], [2.085, 2.645, [0.1, 0.36, 0.61, 0.86]]]) {
+      for (let i = 0; i < zs.length - 1; i++) {
+        B(front, 7.95, y0 + 0.003, 7.965, y1 - 0.003, zs[i] + 0.003, zs[i + 1] - 0.003);
+        B(bar, 7.94, y0 + 0.12, 7.95, y1 - 0.12, zs[i + 1] - 0.05, zs[i + 1] - 0.035);
+      }
+    }
+    // Weinregal-Nische neben dem Hochschrank
+    B(dark, 8.28, 2.645, 8.545, 2.945, 0.1, 0.86); B(body, 7.965, 2.645, 8.28, 2.665, 0.1, 0.86); B(body, 7.965, 2.925, 8.28, 2.945, 0.1, 0.86);
+    for (const z of [0.35, 0.6]) B(body, 7.965, 2.665, 8.28, 2.925, z, z + 0.02);
+    for (const [z, y] of [[0.18, 2.73], [0.18, 2.86], [0.43, 2.8]]) { const g = new T.CylinderGeometry(0.035, 0.035, 0.3, 10); g.rotateZ(Math.PI / 2); g.translate(8.13, z, y); add('EG', colKey(0x2f4a35), g); }
+    B(top, 7.925, 0.285, 8.545, 2.945, 0.86, 0.9);                                      // Arbeitsplatte Holzdekor
+    B(dark, 8.03, 1.29, 8.47, 1.79, 0.9, 0.904);                                        // Spüle unter dem Fenster
+    Cy(black, 8.48, 1.54, 0.9, 1.17, 0.018); add('EG', black, beam([8.48, 1.54, 1.15], [8.3, 1.54, 1.15], 0.026, 0.026));
+    B(top, 8.532, 0.285, 8.545, 0.91, 0.9, 1.45); B(top, 8.532, 0.91, 8.545, 2.17, 0.9, 0.985); B(top, 8.532, 2.17, 8.545, 2.945, 0.9, 1.45); // Rückwand
+    B(body, 8.2, 2.2, 8.545, 2.945, 1.45, 2.15);                                        // Hängeschrank, zwei Klappen
+    B(light, 8.185, 2.203, 8.2, 2.942, 1.453, 1.797); B(light, 8.185, 2.203, 8.2, 2.942, 1.803, 2.147);
+    blocker(7.925, 0.285, 8.545, 2.945, 0, 0.9);
+    // Hochschrank mit Backofen in der Ecke zur Diele
+    B(plinth, 7.98, 2.945, 8.545, 3.545, 0, 0.1); B(body, 7.945, 2.945, 8.545, 3.545, 0.1, 2.15);
+    for (const [z0, z1, m] of [[0.1, 0.48, front], [0.48, 0.86, front], [1.5, 1.82, light], [1.82, 2.15, light]]) {
+      B(m, 7.93, 2.948, 7.945, 3.542, z0 + 0.003, z1 - 0.003);
+      if (m === front) B(bar, 7.92, 3.06, 7.93, 3.43, z1 - 0.05, z1 - 0.035);
+    }
+    B(black, 7.93, 2.96, 7.945, 3.53, 0.88, 1.48); B(colKey(0x2c3034), 7.927, 3.03, 7.93, 3.46, 0.95, 1.3); B(steel, 7.91, 3.02, 7.925, 3.47, 1.36, 1.38);
+    blocker(7.93, 2.945, 8.545, 3.545, 0, 2.15);
+    // Westwand: grauer Hochschrank und freistehender Kühlschrank (Edelstahl)
+    B(body, 6.06, 0.285, 6.66, 0.885, 0, 2.2);
+    B(front, 6.063, 0.885, 6.657, 0.9, 0.06, 1.1); B(front, 6.063, 0.885, 6.657, 0.9, 1.11, 2.19);
+    B(bar, 6.6, 0.9, 6.615, 0.92, 0.75, 1.45);
+    B(colKey(0xe5602f), 6.2, 0.35, 6.45, 0.52, 2.2, 2.42);                             // Karton auf dem Schrank
+    blocker(6.06, 0.285, 6.66, 0.9, 0, 2.2);
+    B(dark, 6.7, 0.3, 7.58, 0.95, 0, 0.03); B(steel, 6.69, 0.285, 7.59, 0.98, 0.03, 1.85);
+    const door = colKey(0xc5c9cc);
+    B(door, 6.695, 0.98, 7.137, 1.0, 0.78, 1.84); B(door, 7.143, 0.98, 7.585, 1.0, 0.78, 1.84); B(door, 6.695, 0.98, 7.585, 1.0, 0.06, 0.77);
+    B(dark, 7.105, 1.0, 7.12, 1.03, 1.0, 1.6); B(dark, 7.16, 1.0, 7.175, 1.03, 1.0, 1.6); B(dark, 6.85, 1.0, 7.43, 1.03, 0.66, 0.675);
+    blocker(6.69, 0.285, 7.59, 1.0, 0, 1.85);
+    Cy(colKey(0x55585b), 5.75, 0.55, 0, 0.3, 0.13);                                     // Mülleimer
+    // Halbinsel am ehemaligen Wanddurchbruch: Kochfeld, Schubladen zum Wohnbereich
+    B(plinth, 5.5, 1.95, 6.35, 3.545, 0, 0.1); B(body, 5.465, 1.95, 6.35, 3.545, 0.1, 0.86);
+    for (const [y0, y1] of [[1.95, 2.48], [2.48, 3.01], [3.01, 3.545]]) for (const [z0, z1] of [[0.1, 0.48], [0.48, 0.86]]) {
+      B(front, 5.45, y0 + 0.003, 5.465, y1 - 0.003, z0 + 0.003, z1 - 0.003);
+      B(bar, 5.44, y0 + 0.1, 5.45, y1 - 0.1, z1 - 0.05, z1 - 0.035);
+    }
+    B(top, 5.42, 1.92, 6.38, 3.545, 0.86, 0.9);
+    B(black, 5.78, 2.0, 6.3, 2.62, 0.9, 0.905);                                          // Induktionskochfeld
+    for (const [x, y, r] of [[5.92, 2.15, 0.08], [5.92, 2.45, 0.09], [6.16, 2.15, 0.07], [6.16, 2.45, 0.1]]) Cy(colKey(0x34373a), x, y, 0.905, 0.906, r, 20);
+    Cy(colKey(0xf3f2ee), 5.68, 3.3, 0.9, 0.98, 0.12, 18);                               // Obstschale
+    for (const [dx, dy] of [[0, 0], [0.06, 0.05], [-0.06, 0.04], [0.02, -0.07]]) { const g = new T.SphereGeometry(0.042, 10, 8); g.translate(5.68 + dx, 1.0, 3.3 + dy); add('EG', colKey(0xf0892a), g); }
+    B(colKey(0x2c4f8a), 5.5, 2.25, 5.72, 2.5, 0.9, 1.02);                                // Karton
+    blocker(5.42, 1.92, 6.38, 3.545, 0, 0.9);
+    // Wand zur Diele: Holzpaneel mit zwei Wandborden, Tablet, Gewürzregale, Schalter
+    B(top, 5.45, 3.532, 6.02, 3.545, 0.9, 1.95);
+    for (const z of [1.31, 1.64]) B(light, 5.45, 3.3, 6.05, 3.545, z, z + 0.03);
+    const spice = [0xb3402e, 0xd8a43a, 0x6a7d3c, 0xe8e4da, 0x8a4f2c, 0x3d3f42, 0xc7362f, 0xece6d4];
+    spice.forEach((c, i) => Cy(colKey(c), 5.5 + i * 0.068, 3.42, 1.34, 1.34 + 0.07 + (i % 3) * 0.025, 0.022, 10));
+    plant(5.62, 3.42, 1.67, 0.06, 0.1, 0.1, 0.3, 0xb9bdc0, 'leaves'); plant(5.93, 3.42, 1.67, 0.07, 0.12, 0.12, 0.2, 0xc8a878, 'leaves2');
+    B(black, 6.2, 3.535, 6.45, 3.545, 1.3, 1.47); B(colKey(0x6a86b0), 6.21, 3.533, 6.44, 3.535, 1.31, 1.46);
+    for (const z of [1.38, 1.58]) {
+      B(top, 6.6, 3.47, 6.88, 3.545, z, z + 0.015); B(top, 6.6, 3.465, 6.88, 3.475, z + 0.04, z + 0.055);
+      for (let i = 0; i < 5; i++) Cy(colKey(spice[(i + 2) % 8]), 6.64 + i * 0.05, 3.505, z + 0.015, z + 0.085, 0.018, 8);
+    }
+    B(colKey(0xf4f4f2), 7.0, 3.537, 7.08, 3.545, 1.0, 1.16);
+    // Deckenleuchte mit drei Spots, Weihnachtsstern im Fenster
+    Cy(dark, 7.0, 1.9, 2.57, 2.61, 0.1, 16);
+    for (const a of [0.4, 2.5, 4.6]) add('EG', black, beam([7.0 + Math.cos(a) * 0.07, 1.9 + Math.sin(a) * 0.07, 2.57], [7.0 + Math.cos(a) * 0.15, 1.9 + Math.sin(a) * 0.15, 2.47], 0.07, 0.07));
+    { const red = colKey(0xd8283a), g = new T.OctahedronGeometry(0.13); g.translate(8.6, 1.72, 1.54); add('EG', red, g);
+      const g2 = new T.OctahedronGeometry(0.13); g2.rotateY(Math.PI / 4); g2.rotateX(Math.PI / 4); g2.translate(8.6, 1.72, 1.54); add('EG', red, g2); }
+  }
+
+  // ---------- Wohnen: Vitrine an der Westwand neben dem Küchendurchbruch ----------
+  {
+    const f = colKey(0xe4e1d8), knob = colKey(0x2a2b2d);
+    B(f, 4.1, 0.285, 5.1, 0.305, 0, 2.0); B(f, 4.1, 0.285, 4.14, 0.72, 0, 2.0); B(f, 5.06, 0.285, 5.1, 0.72, 0, 2.0);
+    B(f, 4.08, 0.285, 5.12, 0.74, 1.97, 2.03); B(f, 4.14, 0.305, 5.06, 0.72, 0, 0.42);
+    for (const z of [0.85, 1.3]) B(f, 4.14, 0.305, 5.06, 0.7, z, z + 0.02);
+    for (const [x0, x1] of [[4.14, 4.6], [4.6, 5.06]]) {
+      B(f, x0, 0.72, x1, 0.74, 0.03, 0.2); B(f, x0, 0.72, x1, 0.74, 0.22, 0.4);   // Schubladen
+      B(knob, (x0 + x1) / 2 - 0.015, 0.74, (x0 + x1) / 2 + 0.015, 0.76, 0.1, 0.13); B(knob, (x0 + x1) / 2 - 0.015, 0.74, (x0 + x1) / 2 + 0.015, 0.76, 0.3, 0.33);
+      B(f, x0, 0.72, x0 + 0.05, 0.74, 0.42, 1.97); B(f, x1 - 0.05, 0.72, x1, 0.74, 0.42, 1.97);
+      B(f, x0, 0.72, x1, 0.74, 0.42, 0.47); B(f, x0, 0.72, x1, 0.74, 1.92, 1.97);
+      B('glass', x0 + 0.05, 0.726, x1 - 0.05, 0.734, 0.47, 1.92);
+    }
+    B(knob, 4.57, 0.74, 4.59, 0.76, 1.1, 1.14); B(knob, 4.61, 0.74, 4.63, 0.76, 1.1, 1.14);
+    blocker(4.1, 0.285, 5.1, 0.74, 0, 2.0);
+  }
+
+  // ---------- Schlafzimmer EG („Eltern“, laut Fotos als Arbeitszimmer genutzt): x 0.285–4.36, y 7.66–10.67 ----------
+  {
+    const white = colKey(0xf2f1ed), black = colKey(0x1d1e20), dark = colKey(0x3a3d40), chrome = colKey(0xc6ccd2), oak = colKey(0xc9a27a);
+    // Fenster (Süd): Fensterbank, Heizkörper, graue Vorhänge an Stange
+    B(colKey(0x9c9890), 0.19, 8.38, 0.33, 10.2, 0.84, 0.865);
+    B(white, 0.3, 8.6, 0.37, 10.0, 0.15, 0.75);
+    for (let y = 8.62; y < 9.99; y += 0.05) B(white, 0.37, y, 0.395, y + 0.025, 0.17, 0.73);
+    for (const y of [8.65, 9.95]) Cy(chrome, 0.33, y, 0, 0.15, 0.012, 8);
+    blocker(0.285, 8.6, 0.4, 10.0, 0.15, 0.75);
+    add('EG', chrome, beam([0.36, 7.95, 2.48], [0.36, 10.6, 2.48], 0.022, 0.022));
+    const curtain = colKey(0xa4a9ae);
+    for (const y0 of [8.0, 10.13]) for (let k = 0; k < 6; k++) B(curtain, 0.32 + (k % 2) * 0.03, y0 + k * 0.07, 0.36 + (k % 2) * 0.03, y0 + (k + 1) * 0.07, 0.02, 2.46);
+    plant(0.27, 9.75, 0.865, 0.09, 0.16, 0.2, 0.55, 0x2f3134, 'leaves');               // Pflanzen auf der Fensterbank
+    plant(0.27, 10.05, 0.865, 0.07, 0.13, 0.12, 0.35, 0x2f3134, 'leaves2');
+    plant(0.27, 8.72, 0.865, 0.09, 0.17, 0.13, 0.3, 0xf2efe8, 'leaves');
+    // Ohrensessel (grau) in der Ecke am Fenster, Papierkorb
+    const ch = colKey(0x5c6369), ch2 = colKey(0x666d73);
+    for (const [x, y] of [[0.5, 7.85], [0.5, 8.5], [1.12, 7.85], [1.12, 8.5]]) Cy(colKey(0x4a3a2c), x, y, 0, 0.1, 0.025, 6);
+    B(ch, 0.6, 7.86, 1.2, 8.5, 0.1, 0.42); B(ch2, 0.64, 7.92, 1.18, 8.44, 0.42, 0.5);
+    B(ch, 0.42, 7.8, 0.64, 8.56, 0.1, 1.08);
+    B(ch, 0.6, 7.8, 0.86, 7.9, 0.6, 1.02); B(ch, 0.6, 8.46, 0.86, 8.56, 0.6, 1.02);
+    for (const y of [7.85, 8.51]) {
+      B(ch, 0.62, y - 0.06, 1.2, y + 0.06, 0.1, 0.58);
+      const g = new T.CylinderGeometry(0.075, 0.075, 0.58, 12); g.rotateZ(Math.PI / 2); g.translate(0.91, 0.6, y); add('EG', ch, g);
+    }
+    blocker(0.42, 7.78, 1.2, 8.58, 0, 1.08);
+    Cy(colKey(0xe5dcc4), 0.55, 8.75, 0, 0.32, 0.12, 16);
+    // Sideboard (weiß, dunkle Platte) an der Wand zum Wohnzimmer, Pflanzen darauf
+    const sb = colKey(0xeceae4), sb2 = colKey(0xe2dfd7), knob = colKey(0x2a2b2d);
+    B(sb, 1.42, 7.66, 3.18, 8.13, 0, 0.86); B(colKey(0x35383c), 1.4, 7.66, 3.2, 8.15, 0.86, 0.89);
+    for (const [x0, x1] of [[1.42, 2.0], [2.6, 3.18]]) {
+      B(sb, x0 + 0.005, 8.13, x1 - 0.005, 8.14, 0.08, 0.84); B(sb2, x0 + 0.07, 8.14, x1 - 0.07, 8.146, 0.15, 0.77);
+      const kx = x0 < 2 ? x1 - 0.06 : x0 + 0.06; B(knob, kx - 0.012, 8.146, kx + 0.012, 8.17, 0.68, 0.705);
+    }
+    for (let i = 0; i < 4; i++) {
+      const z0 = 0.08 + i * 0.19; B(sb2, 2.005, 8.13, 2.595, 8.142, z0 + 0.005, z0 + 0.185);
+      B(knob, 2.288, 8.142, 2.312, 8.166, z0 + 0.085, z0 + 0.11);
+    }
+    blocker(1.4, 7.66, 3.2, 8.15, 0, 0.89);
+    plant(1.72, 7.9, 0.89, 0.12, 0.2, 0.2, 0.5, 0xd8d2c8, 'leaves');
+    plant(2.28, 7.9, 0.89, 0.12, 0.3, 0.16, 0.75, 0x9fa3a6, 'leaves');
+    plant(2.82, 7.92, 0.89, 0.14, 0.22, 0.22, 0.55, 0xd6cfc2, 'leaves2'); Cy(colKey(0x8a6a48), 2.88, 7.86, 1.1, 1.75, 0.025, 8);
+    B(white, 3.02, 7.95, 3.08, 7.97, 0.89, 0.95);
+    // Tür offen an der Wand zum Wohnzimmer (Band an der westlichen Zarge), Lichtschalter neben der Tür
+    const leaf = colKey(0xf4f3ef), groove = colKey(0xd6d5d0);
+    B(leaf, 3.5, 7.775, 4.34, 7.815, 0.01, 1.99);
+    for (const z of [0.42, 0.79, 1.23, 1.65]) B(groove, 3.52, 7.815, 4.32, 7.8165, z, z + 0.006);
+    for (const [y0, y1] of [[7.815, 7.835], [7.755, 7.775]]) { B(chrome, 3.56, y0, 3.6, y1, 0.98, 1.08); B(chrome, 3.58, y0, 3.72, y1, 1.045, 1.06); }
+    colliders.push({ ax: 3.5, ay: 7.795, bx: 4.36, by: 7.795, r: 0.03, z0: 0, z1: 2 });
+    B(white, 4.345, 8.7, 4.36, 8.78, 0.92, 1.15);
+    // Pflanzen an der Türwand, Kinder-Spielbrett, Regal in der Ecke
+    plant(4.1, 9.35, 0, 0.16, 0.3, 0.22, 0.5, 0x8c7f6e, 'leaves'); Cy('trunk', 4.1, 9.35, 0.3, 0.75, 0.02, 6);
+    Cy(colKey(0xf0eee8), 4.05, 9.88, 0, 0.33, 0.18, 16); palm(4.05, 9.88, 0.33, 0.35);
+    colliders.push({ ax: 4.1, ay: 9.35, bx: 4.05, by: 9.88, r: 0.2, z0: 0, z1: 1.2 });
+    add('EG', colKey(0x6fa7d8), beam([4.22, 10.32, 0], [4.32, 10.32, 0.62], 0.36, 0.02));
+    for (const [x0, x1] of [[3.3, 3.33], [4.07, 4.1]]) B(white, x0, 10.33, x1, 10.67, 0, 1.95);
+    B(white, 3.3, 10.65, 4.1, 10.67, 0, 1.95);
+    for (const z of [0, 0.4, 0.78, 1.16, 1.54, 1.92]) B(white, 3.33, 10.33, 4.07, 10.65, z, z + 0.025);
+    [[3.36, 0.025, 0x3f6e8c, 0.3], [3.62, 0.425, 0x8b6a4a, 0.22], [3.4, 0.805, 0x5e9c6a, 0.28], [3.7, 1.185, 0xd9c08a, 0.2], [3.38, 1.565, 0xe8e4da, 0.25]].forEach(([x, z, c, h]) => B(colKey(c), x, 10.38, x + 0.3, 10.62, z, z + h));
+    blocker(3.3, 10.33, 4.1, 10.67, 0, 1.95);
+    // Elektrischer Schreibtisch (weiß) an der Ostwand mit Monitor, Lautsprecher, PC
+    B(white, 0.85, 9.9, 2.55, 10.66, 0.72, 0.745);
+    for (const x of [0.92, 2.4]) { B(white, x, 10.24, x + 0.08, 10.32, 0.04, 0.72); B(white, x, 9.95, x + 0.08, 10.62, 0, 0.04); B(white, x, 9.95, x + 0.08, 10.62, 0.68, 0.72); }
+    B(white, 1.0, 10.25, 2.4, 10.31, 0.66, 0.7);
+    B(black, 1.32, 10.44, 2.12, 10.48, 0.86, 1.22); B(colKey(0x2a3648), 1.335, 10.437, 2.105, 10.44, 0.875, 1.205);
+    B(dark, 1.69, 10.48, 1.75, 10.53, 0.745, 0.95); B(dark, 1.6, 10.38, 1.84, 10.58, 0.745, 0.755);
+    B(black, 1.1, 10.42, 1.27, 10.62, 0.745, 0.97);
+    B(colKey(0x2b2d31), 1.45, 10.05, 1.9, 10.2, 0.745, 0.765); B(black, 1.22, 10.1, 1.28, 10.18, 0.745, 0.775);
+    B(black, 2.2, 9.95, 2.52, 10.28, 0.745, 1.0); B(colKey(0x8f9396), 2.15, 10.35, 2.5, 10.62, 0.745, 0.98);
+    B(black, 1.7, 9.92, 2.15, 10.22, 0.745, 0.8); B(white, 1.75, 9.95, 2.1, 10.18, 0.8, 0.803);
+    Cy('glass', 1.55, 10.0, 0.745, 1.05, 0.035, 10);
+    blocker(0.85, 9.9, 2.55, 10.66, 0, 0.75);
+    // Bürostuhl (schwarz, Netzrücken mit Kopfstütze)
+    const cx = 1.65, cy = 9.4;
+    for (let i = 0; i < 5; i++) {
+      const a = i * Math.PI * 2 / 5 + 0.3, ex = cx + Math.cos(a) * 0.3, ey = cy + Math.sin(a) * 0.3;
+      add('EG', chrome, beam([cx, cy, 0.09], [ex, ey, 0.07], 0.045, 0.03)); Cy(black, ex, ey, 0, 0.06, 0.03, 8);
+    }
+    Cy(black, cx, cy, 0.09, 0.42, 0.028, 10);
+    B(black, cx - 0.25, cy - 0.22, cx + 0.25, cy + 0.25, 0.42, 0.5);
+    B(dark, cx - 0.025, cy - 0.3, cx + 0.025, cy - 0.24, 0.42, 0.56);
+    B(black, cx - 0.23, cy - 0.3, cx + 0.23, cy - 0.25, 0.55, 1.15);
+    B(dark, cx - 0.02, cy - 0.31, cx + 0.02, cy - 0.28, 1.15, 1.22); B(black, cx - 0.14, cy - 0.32, cx + 0.14, cy - 0.27, 1.22, 1.38);
+    for (const s of [-1, 1]) { B(black, cx + s * 0.25 - 0.02, cy - 0.05, cx + s * 0.25 + 0.02, cy, 0.5, 0.62); B(black, cx + s * 0.25 - 0.025, cy - 0.15, cx + s * 0.25 + 0.025, cy + 0.15, 0.62, 0.65); }
+    colliders.push({ ax: cx, ay: cy, bx: cx, by: cy, r: 0.3, z0: 0, z1: 1.4 });
+    // Pflanzenleiter in der Ecke Fenster/Ostwand
+    for (const [x, y] of [[0.42, 10.32], [0.78, 10.32], [0.42, 10.62], [0.78, 10.62]]) B(oak, x, y, x + 0.025, y + 0.025, 0, 1.0);
+    for (const z of [0.25, 0.55, 0.85]) B(oak, 0.42, 10.32, 0.805, 10.645, z, z + 0.02);
+    plant(0.6, 10.48, 0.87, 0.09, 0.14, 0.18, 0.4, 0xd8d2c8); plant(0.6, 10.48, 0.57, 0.08, 0.12, 0.14, 0.22, 0x9fa3a6, 'leaves');
+    blocker(0.42, 10.32, 0.805, 10.645, 0, 1.0);
+    // Stehleuchte (Deckenfluter) links vom Schreibtisch
+    Cy(black, 2.82, 10.4, 0, 0.03, 0.16, 18); Cy(black, 2.82, 10.4, 0.03, 1.75, 0.012, 8);
+    { const g = new T.CylinderGeometry(0.2, 0.06, 0.15, 20); g.translate(2.82, 1.82, 10.4); add('EG', colKey(0xf3f0e6), g); }
+    colliders.push({ ax: 2.82, ay: 10.4, bx: 2.82, by: 10.4, r: 0.12, z0: 0, z1: 1.9 });
+    // Bilderleiste mit Pflanzen über dem Schreibtisch
+    B(oak, 1.45, 10.56, 2.45, 10.67, 1.52, 1.545); B(oak, 1.45, 10.555, 2.45, 10.565, 1.545, 1.57);
+    Cy(colKey(0x8d9092), 1.55, 10.61, 1.545, 1.62, 0.04, 10); Cy('leaves', 1.55, 10.61, 1.62, 1.82, 0.028, 8);
+    B(colKey(0xeeeeec), 1.72, 10.59, 1.78, 10.64, 1.545, 1.66);
+    plant(1.95, 10.61, 1.545, 0.045, 0.08, 0.08, 0.16, 0xb9bdc0, 'leaves2'); plant(2.35, 10.61, 1.545, 0.04, 0.07, 0.08, 0.16, 0xd7c9b0, 'leaves');
+    // Deckenstrahler: Holzleiste mit drei schwarzen Spots
+    B(oak, 1.86, 9.35, 1.94, 10.05, 2.575, 2.61);
+    for (const [y, dx] of [[9.42, -0.06], [9.7, 0.07], [9.98, -0.04]]) add('EG', black, beam([1.9, y, 2.575], [1.9 + dx, y + 0.02, 2.47], 0.075, 0.075));
   }
 
   // ---------- Zusammenführen ----------
